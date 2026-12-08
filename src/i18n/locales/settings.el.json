@@ -4,6 +4,8 @@
     "openSettings": "Άνοιγμα ρυθμίσεων",
     "profile": "Προφίλ",
     "portfolioNameExample": "π.χ. Revolut",
+    "showInScope": "Εμφάνιση στο πεδίο",
+    "showPortfolioInScope": "Εμφάνιση του {{name}} στο πεδίο",
     "deletePortfolio": "Διαγραφή {{name}}",
     "deletePortfolioConfirm": "Διαγραφή αυτού του χαρτοφυλακίου; Δεν πρέπει να περιέχει συναλλαγές.",
     "portfolioHasTransactions": "Διαγράψτε πρώτα όλες τις συναλλαγές αυτού του χαρτοφυλακίου.",

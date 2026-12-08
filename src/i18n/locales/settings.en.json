@@ -4,6 +4,8 @@
     "openSettings": "Open settings",
     "profile": "Profile",
     "portfolioNameExample": "e.g. Revolut",
+    "showInScope": "Show in Scope",
+    "showPortfolioInScope": "Show {{name}} in Scope",
     "deletePortfolio": "Delete {{name}}",
     "deletePortfolioConfirm": "Delete this portfolio? It must have no transactions.",
     "portfolioHasTransactions": "Delete all transactions in this portfolio before deleting it.",

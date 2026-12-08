@@ -2,6 +2,10 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { PortfolioRecord } from "@/lib/portfolio/portfolios/api";
+import {
+  setPortfolioScopeVisibility,
+  useHiddenPortfolioIds,
+} from "@/lib/portfolio/scopeVisibility";
 
 export function PortfolioSettingsPanel({
   portfolios,
@@ -19,6 +23,7 @@ export function PortfolioSettingsPanel({
   onDelete: (id: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
+  const hiddenPortfolioIds = useHiddenPortfolioIds();
   const nameId = useId();
   const headingId = useId();
   const nameInput = useRef<HTMLInputElement>(null);
@@ -122,23 +127,37 @@ export function PortfolioSettingsPanel({
           {portfolios.map((portfolio) => (
             <li
               key={portfolio.id}
-              className="flex min-h-16 items-center justify-between gap-4 py-3"
+              className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
             >
               <span className="min-w-0 break-words text-sm font-medium text-foreground">
                 {portfolio.name}
               </span>
-              <button
-                type="button"
-                disabled={busy}
-                aria-label={t("settings.deletePortfolio", { name: portfolio.name })}
-                onClick={() => {
-                  setDeleteError(null);
-                  setDeleting(portfolio);
-                }}
-                className="min-h-9 shrink-0 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-              >
-                {t("common.delete")}
-              </button>
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    aria-label={t("settings.showPortfolioInScope", { name: portfolio.name })}
+                    checked={!hiddenPortfolioIds.has(portfolio.id)}
+                    onChange={(event) =>
+                      setPortfolioScopeVisibility(portfolio.id, event.currentTarget.checked)
+                    }
+                    className="size-4 accent-primary"
+                  />
+                  {t("settings.showInScope")}
+                </label>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={t("settings.deletePortfolio", { name: portfolio.name })}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleting(portfolio);
+                  }}
+                  className="min-h-9 shrink-0 rounded-md px-3 text-sm text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  {t("common.delete")}
+                </button>
+              </div>
             </li>
           ))}
         </ul>

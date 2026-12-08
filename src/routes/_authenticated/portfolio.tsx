@@ -2,6 +2,7 @@ import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router"
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { TerminalSelect } from "@/components/ui/TerminalSelect";
+import { useHiddenPortfolioIds } from "@/lib/portfolio/scopeVisibility";
 import { PortfolioWorkspaceProvider } from "@/routes/_authenticated/portfolio/components/PortfolioWorkspaceContext";
 import { usePortfolioWorkspace } from "@/routes/_authenticated/portfolio/components/PortfolioWorkspaceState";
 import { usePortfolioData } from "@/routes/_authenticated/portfolio/hooks/usePortfolioData";
@@ -25,6 +26,8 @@ function PortfolioContextBar() {
   const { t } = useTranslation();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { portfolios, portfoliosQ } = usePortfolioData();
+  const hiddenPortfolioIds = useHiddenPortfolioIds();
+  const visiblePortfolios = portfolios.filter((portfolio) => !hiddenPortfolioIds.has(portfolio.id));
   const {
     selectedPortfolioId,
     setSelectedPortfolioId,
@@ -33,20 +36,22 @@ function PortfolioContextBar() {
     allPortfoliosId,
   } = usePortfolioWorkspace();
   const showContext = pathname === "/portfolio" || pathname === "/portfolio/insights";
-  const showPortfolioSegments = portfolios.length <= 3;
+  const showPortfolioSegments = visiblePortfolios.length <= 3;
 
   useEffect(() => {
-    if (portfoliosQ.isLoading) return;
+    if (!portfoliosQ.isSuccess) return;
     if (
       selectedPortfolioId !== allPortfoliosId &&
-      !portfolios.some((portfolio) => portfolio.id === selectedPortfolioId)
+      (hiddenPortfolioIds.has(selectedPortfolioId) ||
+        !portfolios.some((portfolio) => portfolio.id === selectedPortfolioId))
     ) {
       setSelectedPortfolioId(allPortfoliosId);
     }
   }, [
     allPortfoliosId,
+    hiddenPortfolioIds,
     portfolios,
-    portfoliosQ.isLoading,
+    portfoliosQ.isSuccess,
     selectedPortfolioId,
     setSelectedPortfolioId,
   ]);
@@ -62,13 +67,15 @@ function PortfolioContextBar() {
         {showPortfolioSegments ? (
           <div
             className="grid min-w-0 gap-1 rounded-md bg-secondary/25 p-0.5 sm:flex sm:max-w-full sm:overflow-x-auto"
-            style={{ gridTemplateColumns: `repeat(${portfolios.length + 1}, minmax(0, 1fr))` }}
+            style={{
+              gridTemplateColumns: `repeat(${visiblePortfolios.length + 1}, minmax(0, 1fr))`,
+            }}
             role="group"
             aria-label={t("portfolio.portfolio")}
           >
             {[
               { id: allPortfoliosId, name: t("portfolio.all") },
-              ...portfolios.map((portfolio) => ({ id: portfolio.id, name: portfolio.name })),
+              ...visiblePortfolios.map((portfolio) => ({ id: portfolio.id, name: portfolio.name })),
             ].map((portfolio) => {
               const isSelected = selectedPortfolioId === portfolio.id;
 
@@ -96,7 +103,7 @@ function PortfolioContextBar() {
             ariaLabel={t("portfolio.portfolio")}
             options={[
               { value: allPortfoliosId, label: t("portfolio.all") },
-              ...portfolios.map((portfolio) => ({
+              ...visiblePortfolios.map((portfolio) => ({
                 value: portfolio.id,
                 label: portfolio.name,
               })),
