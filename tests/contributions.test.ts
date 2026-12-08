@@ -48,11 +48,11 @@ test("sells, dividends, standalone fees, and withdrawals are excluded from contr
   const model = calculate([
     buy,
     ...["sell", "dividend", "fee"].map((action) => ({ ...buy, action })),
-    { ...buy, kind: "withdrawal", action: "withdrawal", amount: 35 },
+    { ...buy, kind: "withdrawal", action: "withdrawal", amount: 35, fee_amount: 7 },
   ]);
   assert.equal(model.total, 100);
-  assert.equal(model.withdrawals, 35);
-  assert.equal(model.months[0].withdrawals, 35);
+  assert.equal(model.withdrawals, 28);
+  assert.equal(model.months[0].withdrawals, 28);
   assert.equal(model.monthlyAverage, 100 / 9);
 });
 

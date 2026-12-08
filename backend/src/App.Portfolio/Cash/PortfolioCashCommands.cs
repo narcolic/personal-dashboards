@@ -29,7 +29,15 @@ public sealed class PortfolioCashCommands(AppDataSource dataSource) : IPortfolio
                         connection, transaction, userId, mutation.PortfolioId,
                         mutation.Currency, mutation.WithdrawalDate, null, token).ConfigureAwait(false);
                     var amount = PortfolioCashCalculator.CashAmount(mutation.Amount);
-                    if (!PortfolioCashCalculator.Withdraw(available, amount).Allowed)
+                    var fee = PortfolioCashCalculator.CashAmount(mutation.FeeAmount);
+                    if (mutation.ReconcileBalance is { } expectedBalance &&
+                        (expectedBalance <= 0m || available != expectedBalance))
+                    {
+                        return PortfolioMutationResult.Conflicted(
+                            "The tracked cash balance changed. Review the current balance and try again.");
+                    }
+                    var adjustment = mutation.ReconcileBalance.HasValue ? amount - available : 0m;
+                    if (!PortfolioCashCalculator.Withdraw(available, amount - adjustment).Allowed)
                     {
                         return PortfolioMutationResult.Conflicted(
                             $"Only {available:0.########} {mutation.Currency.Trim().ToUpperInvariant()} is available.");
@@ -39,8 +47,8 @@ public sealed class PortfolioCashCommands(AppDataSource dataSource) : IPortfolio
                     command.Transaction = transaction;
                     command.CommandText = """
                         insert into public.portfolio_cash_withdrawals (
-                          user_id, portfolio_id, currency, amount, withdrawal_date, notes)
-                        values ($1, $2, $3, $4, $5, $6)
+                          user_id, portfolio_id, currency, amount, withdrawal_date, notes, fee_amount, cash_adjustment)
+                        values ($1, $2, $3, $4, $5, $6, $7, $8)
                         returning id;
                         """;
                     Add(command, NpgsqlDbType.Uuid, userId);
@@ -50,6 +58,8 @@ public sealed class PortfolioCashCommands(AppDataSource dataSource) : IPortfolio
                     Add(command, NpgsqlDbType.Date, mutation.WithdrawalDate);
                     Add(command, NpgsqlDbType.Text,
                         string.IsNullOrWhiteSpace(mutation.Notes) ? null : mutation.Notes.Trim());
+                    Add(command, NpgsqlDbType.Numeric, fee);
+                    Add(command, NpgsqlDbType.Numeric, adjustment);
                     var id = (Guid)(await command.ExecuteScalarAsync(token).ConfigureAwait(false))!;
                     await PortfolioAccountingGuard.ValidateAsync(connection, transaction, userId, token)
                         .ConfigureAwait(false);

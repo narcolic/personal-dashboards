@@ -110,7 +110,10 @@ export function buildContributionModel(
     }
     const month = months[Number(row.transaction_date.slice(5, 7)) - 1];
     if (!month) continue;
-    const amount = row.kind === "withdrawal" ? Number(row.amount) : freshMoneyInvested(row);
+    const amount =
+      row.kind === "withdrawal"
+        ? Number(row.amount) - Number(row.fee_amount ?? 0)
+        : freshMoneyInvested(row);
     if (amount === 0) continue;
     const converted = convertContribution(amount, row.currency, currency, rates);
     if (converted === null) {

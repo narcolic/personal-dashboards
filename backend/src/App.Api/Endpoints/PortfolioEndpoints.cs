@@ -288,8 +288,13 @@ public static class PortfolioEndpoints
         if (string.IsNullOrWhiteSpace(request.Currency) ||
             !Regex.IsMatch(request.Currency.Trim(), "^[A-Za-z]{3,5}$"))
             errors["currency"] = ["Currency must contain 3 to 5 letters."];
-        if (request.Amount <= 0m || request.Amount > 1_000_000_000m)
+        if (PortfolioCashCalculator.CashAmount(request.Amount) <= 0m || request.Amount > 1_000_000_000m)
             errors["amount"] = ["Amount must be greater than zero and no more than 1,000,000,000."];
+        if (request.FeeAmount < 0m ||
+            PortfolioCashCalculator.CashAmount(request.FeeAmount) >= PortfolioCashCalculator.CashAmount(request.Amount))
+            errors["fee_amount"] = ["Fee must be nonnegative and less than the withdrawal amount."];
+        if (request.ReconcileBalance is <= 0m)
+            errors["reconcile_balance"] = ["The tracked balance to clear must be positive."];
         if (request.WithdrawalDate == default)
             errors["withdrawal_date"] = ["Withdrawal date is required."];
         if (request.Notes?.Trim().Length > 500)
@@ -303,7 +308,9 @@ public static class PortfolioEndpoints
                 request.Currency,
                 request.Amount,
                 request.WithdrawalDate,
-                request.Notes),
+                request.Notes,
+                request.FeeAmount,
+                request.ReconcileBalance),
             cancellationToken);
         return result.Status == PortfolioMutationStatus.Success
             ? TypedResults.Created(
@@ -743,7 +750,9 @@ public sealed record CashWithdrawalRequest(
     string Currency,
     decimal Amount,
     [property: JsonPropertyName("withdrawal_date")] DateOnly WithdrawalDate,
-    string? Notes);
+    string? Notes,
+    [property: JsonPropertyName("fee_amount")] decimal FeeAmount = 0m,
+    [property: JsonPropertyName("reconcile_balance")] decimal? ReconcileBalance = null);
 
 public sealed record TransactionBulkDeleteRequest(IReadOnlyList<Guid> Ids);
 

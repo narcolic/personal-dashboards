@@ -207,15 +207,16 @@ public sealed class PortfolioSnapshotJob(
                 withdrawal.UserId, withdrawal.PortfolioId,
                 withdrawal.PortfolioName, NormalizeCurrency(withdrawal.Currency));
             var value = rows.GetValueOrDefault(key) ?? new AccountingAmounts();
-            value.Cash -= PortfolioCashCalculator.CashAmount(withdrawal.Amount);
+            value.Cash += withdrawal.CashChange;
+            value.Realized += withdrawal.CashAdjustment;
             if (withdrawal.WithdrawalDate == snapshotDate)
-                value.ExternalFlow -= PortfolioCashCalculator.CashAmount(withdrawal.Amount);
+                value.ExternalFlow -= withdrawal.ReceivedAmount;
             rows[key] = value;
         }
         foreach (var item in realized)
         {
             var value = rows.GetValueOrDefault(item.Key) ?? new AccountingAmounts();
-            value.Realized = item.Value;
+            value.Realized += item.Value;
             rows[item.Key] = value;
         }
         return [.. rows.Select(item => new AccountingRow(

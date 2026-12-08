@@ -32,7 +32,8 @@ public sealed class PortfolioCashQueries(AppDataSource dataSource) : IPortfolioC
         command.CommandText = """
             select portfolio_id, currency,
                    sum(amount)::numeric as available_amount,
-                   sum(external_flow)::numeric as external_flow
+                   sum(external_flow)::numeric as external_flow,
+                   sum(realized_adjustment)::numeric as realized_adjustment
             from (
               select t.portfolio_id,
                      upper(t.transaction_currency) as currency,
@@ -44,17 +45,19 @@ public sealed class PortfolioCashQueries(AppDataSource dataSource) : IPortfolioC
                      end::numeric as amount,
                      case when t.transaction_date = $2 and t.action = 'buy'
                        then greatest(0, (t.shares::numeric * t.price::numeric) - t.cash_used::numeric)
-                       else 0 end::numeric as external_flow
+                       else 0 end::numeric as external_flow,
+                     0::numeric as realized_adjustment
               from public.transactions t
               where t.user_id = $1 and t.transaction_date <= $2
               union all
-              select w.portfolio_id, upper(w.currency), -round(w.amount::numeric, 2),
-                     case when w.withdrawal_date = $2 then -round(w.amount::numeric, 2) else 0 end::numeric
+              select w.portfolio_id, upper(w.currency), w.cash_adjustment - round(w.amount, 2),
+                     case when w.withdrawal_date = $2 then w.fee_amount - round(w.amount, 2) else 0 end,
+                     w.cash_adjustment
               from public.portfolio_cash_withdrawals w
               where w.user_id = $1 and w.withdrawal_date <= $2
             ) events
             group by portfolio_id, currency
-            having sum(amount) <> 0 or sum(external_flow) <> 0
+            having sum(amount) <> 0 or sum(external_flow) <> 0 or sum(realized_adjustment) <> 0
             order by currency, portfolio_id;
             """;
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = userId });
@@ -67,7 +70,8 @@ public sealed class PortfolioCashQueries(AppDataSource dataSource) : IPortfolioC
                 reader.IsDBNull(0) ? null : reader.GetGuid(0),
                 reader.GetString(1),
                 reader.GetDecimal(2),
-                reader.GetDecimal(3)));
+                reader.GetDecimal(3),
+                reader.GetDecimal(4)));
         }
         return rows;
     }

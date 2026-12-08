@@ -20,6 +20,8 @@ export type ActivityWithdrawal = {
   portfolio_id: string | null;
   currency: string;
   amount: number;
+  fee_amount: number;
+  cash_adjustment: number;
   notes: string | null;
   ticker: null;
   name: null;
@@ -46,6 +48,7 @@ type ApiRow = {
   security: SecurityMetadata | null;
   cash_used: number;
   fee_amount: number;
+  cash_adjustment?: number;
   settles_to_cash: boolean;
 };
 
@@ -80,6 +83,8 @@ export async function listActivity(
           ...common,
           kind: "withdrawal",
           action: "withdrawal",
+          fee_amount: Number(row.fee_amount),
+          cash_adjustment: Number(row.cash_adjustment ?? 0),
           ticker: null,
           name: null,
           asset_type: null,

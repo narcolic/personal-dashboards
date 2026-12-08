@@ -177,6 +177,7 @@ export function TransactionsTable({
                 align="right"
               />
             </div>
+            <WithdrawalDetails row={position} className="mt-2 text-right" />
           </article>
         ))}
       </div>
@@ -319,6 +320,7 @@ export function TransactionsTable({
 
                 <td className="px-3 py-3 text-right tabular-nums">
                   {fmtCurrency(position.amount, position.currency)}
+                  <WithdrawalDetails row={position} />
                 </td>
 
                 <td className="whitespace-nowrap px-3 py-3 text-right">
@@ -337,6 +339,28 @@ export function TransactionsTable({
         </TerminalTable>
       </div>
     </>
+  );
+}
+
+function WithdrawalDetails({ row, className }: { row: ActivityRow; className?: string }) {
+  const { t } = useTranslation();
+  if (row.kind !== "withdrawal" || (!row.fee_amount && !row.cash_adjustment)) return null;
+
+  return (
+    <div className={className}>
+      {row.fee_amount > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t("portfolio.withdrawalFeePaid", { amount: fmtCurrency(row.fee_amount, row.currency) })}
+        </p>
+      ) : null}
+      {row.cash_adjustment !== 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t("portfolio.withdrawalAdjustment", {
+            amount: fmtCurrency(row.cash_adjustment, row.currency),
+          })}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

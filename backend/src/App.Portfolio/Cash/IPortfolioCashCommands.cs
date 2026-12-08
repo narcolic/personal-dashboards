@@ -15,4 +15,6 @@ public sealed record CashWithdrawalMutation(
     string Currency,
     decimal Amount,
     DateOnly WithdrawalDate,
-    string? Notes);
+    string? Notes,
+    decimal FeeAmount = 0m,
+    decimal? ReconcileBalance = null);

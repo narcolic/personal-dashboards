@@ -12,4 +12,5 @@ public sealed record PortfolioCashBalance(
     Guid? PortfolioId,
     string Currency,
     decimal AvailableAmount,
-    decimal ExternalFlow);
+    decimal ExternalFlow,
+    decimal RealizedAdjustment = 0m);

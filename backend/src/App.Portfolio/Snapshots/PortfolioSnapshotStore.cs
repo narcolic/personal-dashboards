@@ -89,7 +89,7 @@ public sealed class PortfolioSnapshotStore(AppDataSource dataSource) : IPortfoli
         command.Transaction = transaction;
         command.CommandText = """
             select w.id, w.user_id, w.portfolio_id, p.name,
-                   w.currency, w.amount::numeric, w.withdrawal_date
+                   w.currency, w.amount::numeric, w.withdrawal_date, w.fee_amount, w.cash_adjustment
             from public.portfolio_cash_withdrawals w
             left join public.portfolios p on p.id = w.portfolio_id and p.user_id = w.user_id
             order by w.withdrawal_date, w.id;
@@ -103,7 +103,7 @@ public sealed class PortfolioSnapshotStore(AppDataSource dataSource) : IPortfoli
                 reader.IsDBNull(2) ? null : reader.GetGuid(2),
                 reader.IsDBNull(3) ? null : reader.GetString(3),
                 reader.GetString(4), reader.GetDecimal(5),
-                reader.GetFieldValue<DateOnly>(6)));
+                reader.GetFieldValue<DateOnly>(6), reader.GetDecimal(7), reader.GetDecimal(8)));
         }
         return rows;
     }

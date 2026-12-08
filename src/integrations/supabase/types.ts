@@ -365,8 +365,10 @@ export type Database = {
       portfolio_cash_withdrawals: {
         Row: {
           amount: number;
+          cash_adjustment: number;
           created_at: string;
           currency: string;
+          fee_amount: number;
           id: string;
           notes: string | null;
           portfolio_id: string | null;
@@ -376,8 +378,10 @@ export type Database = {
         };
         Insert: {
           amount: number;
+          cash_adjustment?: number;
           created_at?: string;
           currency: string;
+          fee_amount?: number;
           id?: string;
           notes?: string | null;
           portfolio_id?: string | null;
@@ -387,8 +391,10 @@ export type Database = {
         };
         Update: {
           amount?: number;
+          cash_adjustment?: number;
           created_at?: string;
           currency?: string;
+          fee_amount?: number;
           id?: string;
           notes?: string | null;
           portfolio_id?: string | null;

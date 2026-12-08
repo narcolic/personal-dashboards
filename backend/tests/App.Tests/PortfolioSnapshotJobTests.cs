@@ -236,8 +236,13 @@ public sealed class PortfolioSnapshotJobTests
         Assert.Equal(0m, total.CashBalanceEur);
     }
 
-    [Fact]
-    public async Task WithdrawalReducesCashWithoutChangingInvestmentPnl()
+    [Theory]
+    [InlineData(400, 0, 0, 200, 500, -400)]
+    [InlineData(400, 7, 0, 200, 500, -393)]
+    [InlineData(650, 7, 50, 0, 550, -643)]
+    [InlineData(550, 7, -50, 0, 450, -543)]
+    public async Task WithdrawalTracksCashAdjustmentAndNetExternalFlow(
+        int amount, int fee, int adjustment, int cash, int totalPnl, int externalFlow)
     {
         var userId = Guid.NewGuid();
         var portfolioId = Guid.NewGuid();
@@ -248,7 +253,7 @@ public sealed class PortfolioSnapshotJobTests
             Transaction(userId, portfolioId, 4m, 150m, date, "sell", true),
         ],
         [
-            new SnapshotWithdrawal(Guid.NewGuid(), userId, portfolioId, "Main", "EUR", 400m, date),
+            new SnapshotWithdrawal(Guid.NewGuid(), userId, portfolioId, "Main", "EUR", amount, date, fee, adjustment),
         ]);
         var job = new PortfolioSnapshotJob(
             store,
@@ -261,10 +266,10 @@ public sealed class PortfolioSnapshotJobTests
         await job.RunAsync(new PortfolioSnapshotRunRequest(Force: true, Date: date));
 
         var total = Assert.Single(store.Upserted, row => row.Scope == "total");
-        Assert.Equal(200m, total.CashBalanceEur);
-        Assert.Equal(1100m, total.TotalValueEur);
-        Assert.Equal(500m, total.TotalPnlEur);
-        Assert.Equal(-400m, total.ExternalFlowEur);
+        Assert.Equal((decimal)cash, total.CashBalanceEur);
+        Assert.Equal(900m + cash, total.TotalValueEur);
+        Assert.Equal((decimal)totalPnl, total.TotalPnlEur);
+        Assert.Equal((decimal)externalFlow, total.ExternalFlowEur);
     }
 
     [Fact]

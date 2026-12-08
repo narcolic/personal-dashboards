@@ -292,7 +292,10 @@ export function ActivityPage({
       setWithdrawing(null);
       toast.success(t("portfolio.cashWithdrawn"));
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      void qc.invalidateQueries({ queryKey: portfolioQueryKeys.cash });
+      toast.error(e.message);
+    },
   });
 
   const activeFilterCount =
@@ -639,13 +642,11 @@ export function ActivityPage({
           portfolioLabel={portfolioName(withdrawing.portfolioId)}
           busy={withdrawM.isPending}
           onClose={() => setWithdrawing(null)}
-          onSubmit={(amount, withdrawalDate, notes) =>
+          onSubmit={(values) =>
             withdrawM.mutate({
               portfolio_id: withdrawing.portfolioId,
               currency: withdrawing.currency,
-              amount,
-              withdrawal_date: withdrawalDate,
-              notes,
+              ...values,
             })
           }
         />
@@ -681,23 +682,59 @@ function WithdrawalDialog({
   portfolioLabel: string;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (amount: number, withdrawalDate: string, notes: string | null) => void;
+  onSubmit: (
+    values: Omit<Parameters<typeof withdrawPortfolioCash>[0], "portfolio_id" | "currency">,
+  ) => void;
 }) {
   const { t } = useTranslation();
-  const [amount, setAmount] = useState(String(balance.availableAmount));
+  const [enteredAmount, setEnteredAmount] = useState<string | null>(null);
+  const [fee, setFee] = useState("");
+  const [clearBalance, setClearBalance] = useState(false);
   const [withdrawalDate, setWithdrawalDate] = useState(today());
   const [notes, setNotes] = useState("");
+  const datedCash = usePortfolioCash(withdrawalDate);
+  const available =
+    datedCash.data?.find(
+      (row) => row.portfolioId === balance.portfolioId && row.currency === balance.currency,
+    )?.availableAmount ?? 0;
+  const amount = enteredAmount ?? String(datedCash.data ? available : balance.availableAmount);
+  const gross = Number(amount);
+  const feeAmount = Number(fee);
+  const validAmounts =
+    gross >= 0.01 && gross <= 1_000_000_000 && feeAmount >= 0 && feeAmount < gross;
+  const canAdjustBalance =
+    Boolean(withdrawalDate) &&
+    datedCash.isSuccess &&
+    available > 0 &&
+    gross > 0 &&
+    gross !== available;
+  const reconcile = canAdjustBalance && clearBalance;
+  const canSubmit =
+    !busy &&
+    datedCash.isSuccess &&
+    Boolean(withdrawalDate) &&
+    validAmounts &&
+    (reconcile || gross <= available);
+  const inputClass =
+    "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground";
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="withdrawal-dialog-title"
-      className="fixed inset-0 z-30 flex items-center justify-center bg-background/80 p-4 backdrop-blur"
+      className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-background/80 p-4 backdrop-blur sm:items-center"
     >
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onSubmit(Number(amount), withdrawalDate, notes.trim() || null);
+          if (!canSubmit) return;
+          onSubmit({
+            amount: gross,
+            fee_amount: feeAmount,
+            reconcile_balance: reconcile ? available : undefined,
+            withdrawal_date: withdrawalDate,
+            notes: notes.trim() || null,
+          });
         }}
         className="analytics-panel w-full max-w-md space-y-4 rounded-xl border border-border/70 bg-card p-5 shadow-2xl"
       >
@@ -709,22 +746,39 @@ function WithdrawalDialog({
             {t("portfolio.withdrawCash")}
           </h2>
           <p className="mt-2 text-xs text-muted-foreground">
-            {portfolioLabel} · {fmtCash(balance.availableAmount, balance.currency)}
+            {portfolioLabel} · {balance.currency}
+            {canAdjustBalance
+              ? ` · ${t("portfolio.availableCashAmount", { amount: fmtCash(available, balance.currency) })}`
+              : ""}
           </p>
         </div>
-        <label className="block text-xs uppercase tracking-[0.1em] text-muted-foreground">
-          {t("portfolio.withdrawalAmount")}
-          <input
-            type="number"
-            required
-            min="0.00000001"
-            max={balance.availableAmount}
-            step="any"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
-          />
-        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-xs uppercase tracking-[0.1em] text-muted-foreground">
+            {t("portfolio.withdrawalAmount")}
+            <input
+              type="number"
+              required
+              min="0.01"
+              max="1000000000"
+              step="0.01"
+              value={amount}
+              onChange={(event) => setEnteredAmount(event.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label className="block text-xs uppercase tracking-[0.1em] text-muted-foreground">
+            {t("portfolio.withdrawalFee")}
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="0.00"
+              value={fee}
+              onChange={(event) => setFee(event.target.value)}
+              className={inputClass}
+            />
+          </label>
+        </div>
         <label className="block text-xs uppercase tracking-[0.1em] text-muted-foreground">
           {t("portfolio.date")}
           <input
@@ -732,26 +786,71 @@ function WithdrawalDialog({
             required
             value={withdrawalDate}
             onChange={(event) => setWithdrawalDate(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground"
+            className={inputClass}
           />
         </label>
-        <textarea
-          rows={2}
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          placeholder={t("portfolio.notes")}
-          className="w-full rounded-lg border border-border bg-background px-3 py-2"
-        />
+        <details className="text-xs text-muted-foreground">
+          <summary className="w-fit cursor-pointer">{t("portfolio.notes")}</summary>
+          <textarea
+            rows={2}
+            maxLength={500}
+            aria-label={t("portfolio.notes")}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            className={inputClass}
+          />
+        </details>
+        {canAdjustBalance ? (
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={clearBalance}
+              onChange={(event) => setClearBalance(event.target.checked)}
+              className="accent-primary"
+            />
+            {t("portfolio.withdrawalClearBalance")}
+          </label>
+        ) : null}
+        <div className="space-y-1 text-xs text-muted-foreground empty:hidden" aria-live="polite">
+          {datedCash.isError ? (
+            <button type="button" className="underline" onClick={() => void datedCash.refetch()}>
+              {t("portfolio.withdrawalBalanceRetry")}
+            </button>
+          ) : !datedCash.isSuccess && withdrawalDate ? (
+            <p>{t("common.loading")}</p>
+          ) : null}
+          {fee && feeAmount >= gross ? <p>{t("portfolio.withdrawalFeeTooHigh")}</p> : null}
+          {canAdjustBalance && gross > available && !reconcile ? (
+            <p>{t("portfolio.withdrawalOverBalance")}</p>
+          ) : null}
+          {withdrawalDate && datedCash.isSuccess && available <= 0 ? (
+            <p>{t("portfolio.withdrawalNoBalance")}</p>
+          ) : null}
+          {validAmounts && feeAmount > 0 ? (
+            <p>
+              {t("portfolio.withdrawalReceived", {
+                amount: fmtCash(gross - feeAmount, balance.currency),
+              })}
+            </p>
+          ) : null}
+          {validAmounts && reconcile ? (
+            <p>
+              {t("portfolio.withdrawalAdjustment", {
+                amount: fmtCash(gross - available, balance.currency),
+              })}
+            </p>
+          ) : null}
+        </div>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-3 py-2 text-xs uppercase">
             {t("common.cancel")}
           </button>
           <button
             type="submit"
-            disabled={busy || Number(amount) <= 0 || Number(amount) > balance.availableAmount}
+            disabled={!canSubmit}
             className="rounded-lg bg-primary px-4 py-2 text-xs font-bold uppercase text-primary-foreground disabled:opacity-50"
           >
-            {busy ? t("portfolio.saving") : t("portfolio.withdrawCash")}
+            {busy ? t("portfolio.saving") : t("portfolio.withdrawalSubmit")}
           </button>
         </div>
       </form>

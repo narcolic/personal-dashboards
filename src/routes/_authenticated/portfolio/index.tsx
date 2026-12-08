@@ -89,8 +89,12 @@ function PortfolioPage() {
     [cashTotal, closingSnapshotValue, convert, externalFlow, rows],
   );
   const realizedPnl = useMemo(
-    () => calculateRealizedPnl(transactions, selected, convert),
-    [convert, selected, transactions],
+    () =>
+      scopedCash.reduce(
+        (sum, row) => sum + convert(row.realizedAdjustment ?? 0, row.currency),
+        calculateRealizedPnl(transactions, selected, convert),
+      ),
+    [convert, scopedCash, selected, transactions],
   );
   const rowRegions = useMemo(
     () =>

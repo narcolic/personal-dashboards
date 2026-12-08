@@ -88,8 +88,8 @@ public sealed class PortfolioSnapshotQueries(AppDataSource dataSource) : IPortfo
                 reader.GetDecimal(11),
                 reader.GetDecimal(12),
                 reader.GetDecimal(13),
-                JsonDocument.Parse(reader.GetString(14)).RootElement.Clone(),
-                JsonDocument.Parse(reader.GetString(15)).RootElement.Clone(),
+                ReadJson(reader.GetString(14)),
+                ReadJson(reader.GetString(15)),
                 reader.GetFieldValue<DateTimeOffset>(16),
                 reader.GetFieldValue<DateTimeOffset>(17),
                 reader.GetDecimal(18), reader.GetDecimal(19),
@@ -191,7 +191,7 @@ public sealed class PortfolioSnapshotQueries(AppDataSource dataSource) : IPortfo
             await using var withdrawalCommand = connection.CreateCommand();
             withdrawalCommand.Transaction = transaction;
             withdrawalCommand.CommandText = """
-                select id, portfolio_id, currency, amount::numeric, withdrawal_date
+                select id, portfolio_id, currency, amount::numeric, withdrawal_date, fee_amount, cash_adjustment
                 from public.portfolio_cash_withdrawals
                 where user_id = $1 and withdrawal_date <= $2;
                 """;
@@ -202,7 +202,8 @@ public sealed class PortfolioSnapshotQueries(AppDataSource dataSource) : IPortfo
                 withdrawals.Add(new SnapshotWithdrawal(withdrawalReader.GetGuid(0), userId,
                     withdrawalReader.IsDBNull(1) ? null : withdrawalReader.GetGuid(1), null,
                     withdrawalReader.GetString(2), withdrawalReader.GetDecimal(3),
-                    withdrawalReader.GetFieldValue<DateOnly>(4)));
+                    withdrawalReader.GetFieldValue<DateOnly>(4), withdrawalReader.GetDecimal(5),
+                    withdrawalReader.GetDecimal(6)));
         }
         return items.Select(row =>
         {
@@ -244,8 +245,14 @@ public sealed class PortfolioSnapshotQueries(AppDataSource dataSource) : IPortfo
             .Sum(row => Convert(Math.Max(0m, row.Shares * row.Price - row.CashUsed),
                 (row.Currency ?? "USD").ToUpperInvariant(), currency)) -
             withdrawals.Where(row => row.WithdrawalDate == date && Matches(row.UserId, row.PortfolioId))
-                .Sum(row => Convert(Cash.PortfolioCashCalculator.CashAmount(row.Amount), row.Currency.ToUpperInvariant(), currency));
+                .Sum(row => Convert(row.ReceivedAmount, row.Currency.ToUpperInvariant(), currency));
         return snapshot with { ExternalFlowEur = Flow("EUR"), ExternalFlowUsd = Flow("USD") };
+    }
+
+    private static JsonElement ReadJson(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return document.RootElement.Clone();
     }
 
     private static PortfolioSnapshotListItem ReadItem(NpgsqlDataReader reader) => new(
@@ -263,8 +270,8 @@ public sealed class PortfolioSnapshotQueries(AppDataSource dataSource) : IPortfo
         reader.GetDecimal(11),
         reader.GetDecimal(12),
         reader.GetDecimal(13),
-        JsonDocument.Parse(reader.GetString(14)).RootElement.Clone(),
-        JsonDocument.Parse(reader.GetString(15)).RootElement.Clone(),
+        ReadJson(reader.GetString(14)),
+        ReadJson(reader.GetString(15)),
         reader.GetFieldValue<DateTimeOffset>(16),
         reader.GetFieldValue<DateTimeOffset>(17),
         reader.GetDecimal(18), reader.GetDecimal(19),

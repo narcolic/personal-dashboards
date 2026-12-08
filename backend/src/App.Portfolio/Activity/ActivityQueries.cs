@@ -53,7 +53,8 @@ public sealed class ActivityQueries(AppDataSource dataSource,
                      t.transaction_date as event_date, t.notes, t.portfolio_id, t.security_listing_id,
                      (t.shares * t.price)::numeric as amount, t.cash_used::numeric,
                      t.fee_amount::numeric, t.settles_to_cash,
-                     listing.symbol, security.security_type_code as asset_type, p.name as portfolio_name
+                     listing.symbol, security.security_type_code as asset_type, p.name as portfolio_name,
+                     0::numeric as cash_adjustment
               from public.transactions t
               join public.security_listings listing on listing.id = t.security_listing_id
               join public.securities security on security.id = listing.security_id
@@ -62,8 +63,8 @@ public sealed class ActivityQueries(AppDataSource dataSource,
               union all
               select 'withdrawal', w.id, w.user_id, 'withdrawal', w.currency,
                      null::numeric, null::numeric, w.withdrawal_date, w.notes, w.portfolio_id,
-                     null::uuid, w.amount::numeric, 0::numeric, 0::numeric, false,
-                     null::text, null::text, p.name
+                     null::uuid, w.amount::numeric, 0::numeric, w.fee_amount, false,
+                     null::text, null::text, p.name, w.cash_adjustment
               from public.portfolio_cash_withdrawals w
               left join public.portfolios p on p.id = w.portfolio_id and p.user_id = @userId
               where w.user_id = @userId
@@ -76,7 +77,7 @@ public sealed class ActivityQueries(AppDataSource dataSource,
         foreach (var sql in new[]
         {
             cte + " select count(*)::bigint from filtered;",
-            cte + $" select kind, id, action, currency, shares, price, event_date, notes, portfolio_id, security_listing_id, amount, cash_used, fee_amount, settles_to_cash from filtered order by {sort} {direction} nulls last, kind, id" +
+            cte + $" select kind, id, action, currency, shares, price, event_date, notes, portfolio_id, security_listing_id, amount, cash_used, fee_amount, settles_to_cash, cash_adjustment from filtered order by {sort} {direction} nulls last, kind, id" +
                 (f.Limit.HasValue ? " limit @limit offset @offset;" : ";"),
         })
         {
@@ -106,7 +107,8 @@ public sealed class ActivityQueries(AppDataSource dataSource,
                 reader.IsDBNull(5) ? null : reader.GetDecimal(5), reader.GetFieldValue<DateOnly>(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetGuid(8),
                 reader.IsDBNull(9) ? null : reader.GetGuid(9), reader.GetDecimal(10),
-                reader.GetDecimal(11), reader.GetDecimal(12), reader.GetBoolean(13)));
+                reader.GetDecimal(11), reader.GetDecimal(12), reader.GetBoolean(13),
+                CashAdjustment: reader.GetDecimal(14)));
         return new ActivityListResult(rows, count);
     }
 }

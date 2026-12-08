@@ -40,7 +40,13 @@ public sealed record SnapshotWithdrawal(
     string? PortfolioName,
     string Currency,
     decimal Amount,
-    DateOnly WithdrawalDate);
+    DateOnly WithdrawalDate,
+    decimal FeeAmount = 0m,
+    decimal CashAdjustment = 0m)
+{
+    public decimal ReceivedAmount => Cash.PortfolioCashCalculator.CashAmount(Amount) - FeeAmount;
+    public decimal CashChange => CashAdjustment - Cash.PortfolioCashCalculator.CashAmount(Amount);
+}
 
 public sealed record PortfolioSnapshotRecord(
     Guid UserId,

@@ -15,15 +15,15 @@ const buy: ContributionActivity = {
 };
 const calculate = (rows: ContributionActivity[], portfolio = "__all__") =>
   calculatePortfolioFees(rows, portfolio, "EUR", { EUR: 0.8 }, "2026-10-15");
-test("fee reporting counts buy/sell fees and standalone fees once, including sold-out history", () => {
+test("fee reporting counts buy, sell, standalone, and withdrawal fees once", () => {
   const result = calculate([
     buy,
     { ...buy, action: "sell", fee_amount: 3 },
     { ...buy, action: "fee", amount: 2, fee_amount: 99 },
     { ...buy, action: "dividend", amount: 20 },
-    { ...buy, kind: "withdrawal", action: "withdrawal", amount: 10 },
+    { ...buy, kind: "withdrawal", action: "withdrawal", amount: 10, fee_amount: 7 },
   ]);
-  assert.equal(result.total, 10);
+  assert.equal(result.total, 17);
   assert.equal(result.missingRates, false);
 });
 test("fee totals respect scope, dates, currencies and missing FX", () => {

@@ -11,7 +11,6 @@ export function calculatePortfolioFees(
   let missingRates = false;
   for (const row of activity) {
     if (
-      row.kind !== "transaction" ||
       row.transaction_date > today ||
       (portfolioId !== "__all__" && (row.portfolio_id ?? "__unassigned__") !== portfolioId)
     )
@@ -19,7 +18,7 @@ export function calculatePortfolioFees(
     const amount =
       row.action === "fee"
         ? Number(row.amount)
-        : row.action === "buy" || row.action === "sell"
+        : row.action === "buy" || row.action === "sell" || row.kind === "withdrawal"
           ? Number(row.fee_amount ?? 0)
           : 0;
     if (!amount) continue;

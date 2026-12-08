@@ -48,7 +48,8 @@ public sealed class PortfolioSnapshotDatabaseTests
                 alter table public.transactions enable row level security;
                 create table public.portfolio_cash_withdrawals (
                   id uuid primary key default gen_random_uuid(), user_id uuid, portfolio_id uuid,
-                  currency text, amount numeric, withdrawal_date date);
+                  currency text, amount numeric, withdrawal_date date,
+                  fee_amount numeric default 0, cash_adjustment numeric default 0);
                 alter table public.portfolio_cash_withdrawals enable row level security;
                 create policy own_withdrawals on public.portfolio_cash_withdrawals for select to authenticated
                   using (user_id = current_setting('request.jwt.claim.sub', true)::uuid);

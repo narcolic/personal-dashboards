@@ -39,7 +39,8 @@ public sealed class ActivityDatabaseTests
                   notes text, portfolio_id uuid, security_listing_id uuid, cash_used numeric default 0,
                   fee_amount numeric default 0, settles_to_cash boolean default false);
                 create table public.portfolio_cash_withdrawals (id uuid primary key, user_id uuid,
-                  currency text, amount numeric, withdrawal_date date, notes text, portfolio_id uuid);
+                  currency text, amount numeric, withdrawal_date date, notes text, portfolio_id uuid,
+                  fee_amount numeric default 0, cash_adjustment numeric default 0);
                 alter table public.transactions enable row level security;
                 alter table public.portfolio_cash_withdrawals enable row level security;
                 alter table public.portfolios enable row level security;
@@ -62,8 +63,8 @@ public sealed class ActivityDatabaseTests
                   ('00000000-0000-0000-0000-000000000003','{user}','buy','USD',1,5,'2026-09-15',null,'{listing}',0),
                   ('00000000-0000-0000-0000-000000000004','{other}','buy','USD',1,999,'2026-09-16',null,'{listing}',0);
                 insert into public.portfolio_cash_withdrawals values
-                  ('00000000-0000-0000-0000-000000000005','{user}','EUR',125,'2026-09-16',null,'{portfolio}'),
-                  ('00000000-0000-0000-0000-000000000006','{other}','EUR',999,'2026-09-16',null,null);
+                  ('00000000-0000-0000-0000-000000000005','{user}','EUR',125,'2026-09-16',null,'{portfolio}',7,25),
+                  ('00000000-0000-0000-0000-000000000006','{other}','EUR',999,'2026-09-16',null,null,0,0);
                 """, connection);
             await seed.ExecuteNonQueryAsync();
             await using var source = new AppDataSource(builder.ConnectionString);
@@ -75,6 +76,8 @@ public sealed class ActivityDatabaseTests
             Assert.Equal(ExpectedKinds, all.Rows.Select(row => row.Kind));
             Assert.Equal(20m, all.Rows[0].Amount); // Table totals remain gross, even with a fee.
             Assert.Equal(125m, all.Rows[1].Amount);
+            Assert.Equal(7m, all.Rows[1].FeeAmount);
+            Assert.Equal(25m, all.Rows[1].CashAdjustment);
             Assert.Null(all.Rows[1].Security);
             Assert.NotNull(all.Rows[0].Security);
             Assert.Equal(user, metadata.LastUser);

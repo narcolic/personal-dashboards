@@ -46,7 +46,7 @@ internal static class PortfolioAccountingGuard
                 and t.transaction_date <= $4
                 and ($5::uuid is null or t.id <> $5)
               union all
-              select -round(w.amount::numeric, 2)
+              select w.cash_adjustment - round(w.amount, 2)
               from public.portfolio_cash_withdrawals w
               where w.user_id = $1
                 and w.portfolio_id is not distinct from $2
@@ -135,7 +135,7 @@ internal static class PortfolioAccountingGuard
                 from public.transactions t
                 where t.user_id = $1
                 union all
-                select w.portfolio_id, w.currency, w.withdrawal_date, -round(w.amount::numeric, 2)
+                select w.portfolio_id, w.currency, w.withdrawal_date, w.cash_adjustment - round(w.amount, 2)
                 from public.portfolio_cash_withdrawals w
                 where w.user_id = $1
               ) events
