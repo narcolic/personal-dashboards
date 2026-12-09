@@ -175,6 +175,18 @@
     "allocationFilter": "ALLOCATION FILTER",
     "summarySection": "Summary",
     "positionDetailsSection": "Position Details",
+    "holdingOverview": {
+      "positionValue": "Position value",
+      "latestPrice": "Latest price",
+      "previousClose": "Previous close",
+      "averageCost": "Average cost per unit",
+      "costBasis": "Total cost basis",
+      "quoteTime": "Quote as of {{time}}",
+      "quoteTimeUnavailable": "Quote time unavailable",
+      "quoteUnavailable": "Market quote unavailable",
+      "noDailyChange": "No quote for today",
+      "costBasisEstimate": "Estimated at cost because no quote is available"
+    },
     "snapshotSection": "Portfolio Highs / Lows",
     "allocationSection": "Allocations",
     "holdingsSection": "Holdings Preview",

@@ -6,43 +6,53 @@ namespace PortfolioTerminal.Tests;
 
 public sealed class MarketDataServiceTests
 {
-    [Fact]
-    public async Task YahooQuoteServiceMapsChartMetadataToClientContract()
+    [Theory]
+    [InlineData(1796836523L, 13268, 12986)]
+    [InlineData(1796740200L, 12986, 13087)]
+    [InlineData(1796308200L, 15057, 15057)]
+    public async Task YahooQuoteServiceUsesCloseBeforeQuotedSession(
+        long marketTime,
+        int priceInCents,
+        int previousCloseInCents)
     {
-        using var client = Client(_ => JsonResponse("""
+        using var client = Client(_ => JsonResponse(FormattableString.Invariant($$"""
             {
               "chart": {
                 "result": [{
                   "meta": {
                     "currency": "USD",
-                    "symbol": "MSFT",
+                    "symbol": "NVDA",
                     "exchangeName": "NMS",
                     "fullExchangeName": "NasdaqGS",
                     "instrumentType": "EQUITY",
-                    "regularMarketPrice": 503.24,
-                    "regularMarketTime": 1792180800,
+                    "regularMarketPrice": {{priceInCents / 100m}},
+                    "regularMarketTime": {{marketTime}},
                     "exchangeTimezoneName": "America/New_York",
-                    "chartPreviousClose": 492.81,
-                    "longName": "Microsoft Corporation",
-                    "shortName": "Microsoft Corporation"
+                    "chartPreviousClose": 151.72,
+                    "longName": "NVIDIA Corporation",
+                    "shortName": "NVIDIA Corporation"
+                  },
+                  "timestamp": [1796308200, 1796394600, 1796653800, 1796740200, 1796826600],
+                  "indicators": {
+                    "quote": [{"close": [150.57, 138.81, 130.87, 129.86, 132.24]}]
                   }
                 }],
                 "error": null
               }
             }
-            """), new Uri("https://query1.finance.yahoo.com/"));
+            """)), new Uri("https://query1.finance.yahoo.com/"));
         var service = new YahooQuoteService(client);
 
-        var result = await service.GetAsync(["MSFT"]);
+        var result = await service.GetAsync(["NVDA"]);
 
         var quote = Assert.Single(result.Quotes);
         Assert.Empty(result.Failed);
-        Assert.Equal("MSFT", quote.Symbol);
-        Assert.Equal(503.24m, quote.RegularMarketPrice);
-        Assert.Equal(492.81m, quote.RegularMarketPreviousClose);
+        Assert.Equal("NVDA", quote.Symbol);
+        Assert.Equal(priceInCents / 100m, quote.RegularMarketPrice);
+        Assert.Equal(previousCloseInCents / 100m, quote.RegularMarketPreviousClose);
         Assert.Equal("NasdaqGS", quote.FullExchangeName);
         Assert.Equal("EQUITY", quote.QuoteType);
-        Assert.Equal(1792180800L, quote.RegularMarketTime);
+        Assert.Equal(marketTime, quote.RegularMarketTime);
     }
 
     [Fact]

@@ -5,11 +5,12 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { TerminalCard } from "@/components/terminal/TerminalCard";
 import { TerminalTable } from "@/components/terminal/TerminalTable";
-import { fmt, fmtCurrency, fmtPct } from "@/lib/portfolio/formatters";
+import { fmt, fmtCurrency } from "@/lib/portfolio/formatters";
 import { createPortfolio } from "@/lib/portfolio/portfolios/api";
 import { portfolioQueryKeys } from "@/lib/portfolio/queries";
 import { invalidatePortfolioData } from "@/lib/portfolio/queries";
 import { createTransaction, type TransactionInputType } from "@/lib/portfolio/transactions/api";
+import { HoldingOverview } from "@/routes/_authenticated/portfolio/components/HoldingOverview";
 import { TransactionEditor } from "@/routes/_authenticated/portfolio/components/TransactionEditor";
 import { usePortfolioHoldingsView } from "@/routes/_authenticated/portfolio/hooks/usePortfolioHoldingsView";
 import { useTickerCatalog } from "@/routes/_authenticated/portfolio/hooks/useTickerCatalog";
@@ -93,7 +94,6 @@ function HoldingDetailsPage() {
       0,
     );
     const previousMarketValue = marketValue - dailyChange;
-    const currentPrice = totalQuantity > 0 ? marketValue / totalQuantity : 0;
     const averagePrice = totalQuantity > 0 ? costBasis / totalQuantity : 0;
     const allocationPct = portfolioTotalMarketValue
       ? (marketValue / portfolioTotalMarketValue) * 100
@@ -104,7 +104,7 @@ function HoldingDetailsPage() {
       ticker: first?.ticker ?? normalizedTicker,
       companyName: first?.quote?.shortName || first?.name || normalizedTicker,
       assetType: formatAssetType(first?.asset_type ?? ""),
-      currentPrice,
+      quote: first?.quote,
       averagePrice,
       quantityHeld: totalQuantity,
       marketValue,
@@ -114,8 +114,6 @@ function HoldingDetailsPage() {
       allocationPct,
       dailyChange,
       dailyChangePct: previousMarketValue ? (dailyChange / previousMarketValue) * 100 : 0,
-      totalGainLoss: unrealized,
-      positionReturnPct: costBasis ? (unrealized / costBasis) * 100 : 0,
       currency: holdingCurrency,
       market: first?.market ?? null,
       securityListingId: first?.security_listing_id ?? null,
@@ -243,99 +241,47 @@ function HoldingDetailsPage() {
       >
         ← {t("header.portfolio")} / {t("portfolio.holdings")}
       </Link>
-      <section className="overflow-hidden rounded-2xl border border-border/60 bg-card/70">
-        <header className="flex flex-wrap items-start justify-between gap-5 p-5 md:p-6">
-          <div className="min-w-0 space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+      <section className="overflow-hidden rounded-2xl border border-border/60 bg-card/75 shadow-[0_20px_48px_-36px_rgba(0,0,0,0.4)]">
+        <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 bg-[radial-gradient(ellipse_at_top_left,var(--holding-glow),transparent_65%)] px-4 py-5 [--holding-glow:color-mix(in_oklab,var(--color-primary)_9%,transparent)] sm:px-6 sm:py-6">
+          <div className="min-w-0 space-y-1">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground [overflow-wrap:anywhere]">
               {summary.ticker}
             </h1>
             <p className="text-sm text-muted-foreground">{summary.companyName}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px] font-semibold tracking-wide">
-              <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-primary">
-                {summary.assetType.toUpperCase()}
-              </span>
-              <span className="rounded-md border border-border bg-secondary/60 px-2.5 py-1 text-foreground/85">
-                {summary.currency}
-              </span>
-              {holdingPortfolios.map(({ id, name }) => (
-                <span
-                  key={id}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/30 px-2.5 py-1 text-foreground/85"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{
-                      background: portfolioColors.get(id) ?? "var(--color-muted-foreground)",
-                    }}
-                  />
-                  {name}
-                </span>
-              ))}
-            </div>
           </div>
           <button
             type="button"
             onClick={() => setEditing(addTransactionDraft)}
-            className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="rounded-lg bg-primary px-3 py-2.5 text-xs font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:px-4 sm:text-sm"
           >
             {t("portfolio.addTransactionAction")}
           </button>
-        </header>
-        <div className="grid border-t border-border/50 sm:grid-cols-3">
-          <HoldingMetric
-            label={t("portfolio.summary.totalValue")}
-            value={fmtCurrency(summary.marketValue, summary.currency)}
-            featured
-          />
-          <HoldingMetric
-            label={t("portfolio.summary.dayChange")}
-            value={fmtCurrency(summary.dailyChange, summary.currency)}
-            sub={fmtPct(summary.dailyChangePct)}
-            tone={summary.dailyChange >= 0 ? "bull" : "bear"}
-            featured
-          />
-          <HoldingMetric
-            label={t("portfolio.summary.unrealized")}
-            value={fmtCurrency(summary.unrealized, summary.currency)}
-            sub={fmtPct(summary.unrealizedPct)}
-            tone={summary.unrealized >= 0 ? "bull" : "bear"}
-            featured
-          />
-        </div>
-      </section>
-
-      <HoldingSection title={t("portfolio.positionDetailsSection")}>
-        <TerminalCard className="rounded-2xl bg-none shadow-none" bodyClassName="p-0">
-          <div className="grid grid-cols-2 gap-y-1 md:grid-cols-3 xl:grid-cols-5">
-            <HoldingMetric
-              label={t("portfolio.quantityHeld")}
-              value={fmt(summary.quantityHeld, {
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 4,
-              })}
-            />
-            <HoldingMetric
-              label={t("portfolio.averagePrice")}
-              value={fmtCurrency(summary.averagePrice, summary.currency)}
-            />
-            <HoldingMetric
-              label={t("portfolio.currentPrice")}
-              value={fmtCurrency(summary.currentPrice, summary.currency)}
-            />
-            <HoldingMetric
-              label={t("portfolio.costBasis").toLocaleLowerCase(
-                i18n.resolvedLanguage ?? i18n.language,
-              )}
-              value={fmtCurrency(summary.costBasis, summary.currency)}
-            />
-            <HoldingMetric
-              label={t("portfolio.analytics.allocation")}
-              value={`${fmt(summary.allocationPct, { maximumFractionDigits: 2 })}%`}
-            />
+          <div className="col-span-full flex flex-wrap items-center gap-2 font-mono text-[11px] font-semibold tracking-wide">
+            <span className="rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-primary">
+              {summary.assetType.toUpperCase()}
+            </span>
+            <span className="rounded-md border border-border bg-secondary/60 px-2.5 py-1 text-foreground/85">
+              {summary.currency}
+            </span>
+            {holdingPortfolios.map(({ id, name }) => (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border bg-secondary/30 px-2.5 py-1 text-foreground/85"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{
+                    background: portfolioColors.get(id) ?? "var(--color-muted-foreground)",
+                  }}
+                />
+                {name}
+              </span>
+            ))}
           </div>
-        </TerminalCard>
-      </HoldingSection>
+        </header>
+        <HoldingOverview {...summary} />
+      </section>
 
       {showPortfolioBreakdown ? (
         <HoldingSection title={t("portfolio.portfolioBreakdown")}>
@@ -505,33 +451,6 @@ function HoldingDetailsPage() {
   );
 }
 
-function HoldingMetric({
-  label,
-  value,
-  sub,
-  tone,
-  featured = false,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  tone?: "bull" | "bear";
-  featured?: boolean;
-}) {
-  const color = tone === "bull" ? "text-bull" : tone === "bear" ? "text-bear" : "text-foreground";
-  return (
-    <dl className="min-w-0 px-4 py-4 md:px-5 md:py-5">
-      <dt className="text-xs text-muted-foreground first-letter:uppercase">{label}</dt>
-      <dd
-        className={`mt-2 break-words font-semibold tracking-tight tabular-nums ${featured ? "text-2xl lg:text-3xl" : "text-xl"} ${color}`}
-      >
-        {value}
-      </dd>
-      {sub && <dd className={`mt-1 text-xs font-medium tabular-nums ${color}`}>{sub}</dd>}
-    </dl>
-  );
-}
-
 function HoldingSection({
   title,
   count,
@@ -559,16 +478,14 @@ function HoldingSection({
 function HoldingDetailsSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="h-10 w-64 animate-pulse rounded-lg bg-secondary/40" />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, index) => (
-          <div key={index} className="h-24 animate-pulse rounded-[10px] bg-secondary/40" />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, index) => (
-          <div key={index} className="h-24 animate-pulse rounded-[10px] bg-secondary/40" />
-        ))}
+      <div className="h-6 w-40 animate-pulse rounded-lg bg-secondary/40" />
+      <div className="animate-pulse divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-secondary/20">
+        <div className="h-36 bg-secondary/25" />
+        <div className="grid divide-y divide-border/60 md:grid-cols-3 md:divide-x md:divide-y-0">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="h-40 bg-secondary/15" />
+          ))}
+        </div>
       </div>
       <div className="h-72 animate-pulse rounded-[10px] bg-secondary/40" />
     </div>

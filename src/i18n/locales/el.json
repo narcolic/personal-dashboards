@@ -174,6 +174,18 @@
     "allocationFilter": "ΦΙΛΤΡΟ ΚΑΤΑΝΟΜΗΣ",
     "summarySection": "Σύνοψη",
     "positionDetailsSection": "Στοιχεία Θέσης",
+    "holdingOverview": {
+      "positionValue": "Αξία θέσης",
+      "latestPrice": "Τελευταία τιμή",
+      "previousClose": "Προηγούμενο κλείσιμο",
+      "averageCost": "Μέσο κόστος ανά μονάδα",
+      "costBasis": "Συνολικό κόστος αγοράς",
+      "quoteTime": "Τελευταία τιμή · {{time}}",
+      "quoteTimeUnavailable": "Μη διαθέσιμη ώρα τιμής",
+      "quoteUnavailable": "Μη διαθέσιμη τιμή αγοράς",
+      "noDailyChange": "Χωρίς σημερινή τιμή",
+      "costBasisEstimate": "Εκτίμηση βάσει κόστους λόγω μη διαθέσιμης τιμής"
+    },
     "snapshotSection": "Υψηλά / Χαμηλά Χαρτοφυλακίου",
     "allocationSection": "Κατανομές",
     "holdingsSection": "Προεπισκόπηση Θέσεων",
