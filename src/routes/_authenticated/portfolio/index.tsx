@@ -14,7 +14,7 @@ import {
   usePortfolioSnapshots,
 } from "@/routes/_authenticated/portfolio/hooks/usePortfolioSnapshots";
 import type { PortfolioSnapshotRow } from "@/routes/_authenticated/portfolio/hooks/usePortfolioSnapshots";
-import { calculateRealizedPnl } from "@/lib/portfolio/realized";
+import { calculateRealizedPnlBreakdown } from "@/lib/portfolio/realized";
 import {
   type RowWithNative,
   usePortfolioHoldingsView,
@@ -88,14 +88,14 @@ function PortfolioPage() {
     () => computeTotals(rows, convert, closingSnapshotValue, cashTotal, externalFlow),
     [cashTotal, closingSnapshotValue, convert, externalFlow, rows],
   );
-  const realizedPnl = useMemo(
-    () =>
-      scopedCash.reduce(
-        (sum, row) => sum + convert(row.realizedAdjustment ?? 0, row.currency),
-        calculateRealizedPnl(transactions, selected, convert),
-      ),
-    [convert, scopedCash, selected, transactions],
-  );
+  const realized = useMemo(() => {
+    const sales = calculateRealizedPnlBreakdown(transactions, selected, convert);
+    const cashAdjustment = scopedCash.reduce(
+      (sum, row) => sum + convert(row.realizedAdjustment ?? 0, row.currency),
+      0,
+    );
+    return { ...sales, cashAdjustment, total: sales.total + cashAdjustment };
+  }, [convert, scopedCash, selected, transactions]);
   const rowRegions = useMemo(
     () =>
       new Map(
@@ -213,7 +213,7 @@ function PortfolioPage() {
           dayPct={totals.dayPct}
           unrealized={totals.unrealized}
           unrealizedPct={totals.unrealizedPct}
-          realized={realizedPnl}
+          realized={realized}
           currency={display}
         />
       </section>

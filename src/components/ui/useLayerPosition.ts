@@ -4,6 +4,7 @@ export function useLayerPosition(
   triggerRef: RefObject<HTMLElement | null>,
   open: boolean,
   maxHeight = 256,
+  preferredWidth?: number,
 ) {
   const [position, setPosition] = useState<CSSProperties>();
   useEffect(() => {
@@ -11,7 +12,7 @@ export function useLayerPosition(
     const place = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = Math.min(rect.width, window.innerWidth - 16);
+      const width = Math.min(preferredWidth ?? rect.width, window.innerWidth - 16);
       const below = Math.max(0, window.innerHeight - rect.bottom - 14);
       const above = Math.max(0, rect.top - 14);
       const useBelow = below >= Math.min(180, maxHeight) || below >= above;
@@ -29,6 +30,6 @@ export function useLayerPosition(
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [triggerRef, open, maxHeight]);
+  }, [triggerRef, open, maxHeight, preferredWidth]);
   return position;
 }

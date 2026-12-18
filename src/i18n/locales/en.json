@@ -155,7 +155,10 @@
       "availableCash": "Available cash",
       "dayChange": "Today’s change",
       "unrealized": "Unrealized P&L",
-      "realized": "Realized P&L"
+      "realized": "Realized P&L",
+      "realizedBreakdown": "Realized P&L breakdown",
+      "cashAdjustments": "Cash adjustments",
+      "noRealizedSales": "No sales recorded"
     },
     "totalValue": "TOTAL VALUE",
     "scope": "SCOPE",

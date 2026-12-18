@@ -35,8 +35,11 @@ export function usePortfolioHoldingsView() {
       const currency = balance.currency.toUpperCase();
       if (currency) currencies.add(currency);
     }
+    for (const transaction of transactions) {
+      if (transaction.action === "sell") currencies.add(transaction.currency.toUpperCase());
+    }
     return currencies.size ? [...currencies].sort() : ["USD"];
-  }, [cashQ.data, positions]);
+  }, [cashQ.data, positions, transactions]);
 
   const fxWanted = useMemo(
     () => Array.from(new Set(["USD", "EUR", ...transactionCurrencies])).sort(),

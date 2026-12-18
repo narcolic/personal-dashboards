@@ -1,11 +1,27 @@
 import type { TransactionRow } from "./types";
 
+export type RealizedHolding = {
+  listingId: string;
+  ticker: string;
+  market: string | null;
+  pnl: number;
+};
+
 export function calculateRealizedPnl(
   transactions: TransactionRow[],
   selectedPortfolioId: string,
   convert: (amount: number, from: string) => number,
 ) {
+  return calculateRealizedPnlBreakdown(transactions, selectedPortfolioId, convert).total;
+}
+
+export function calculateRealizedPnlBreakdown(
+  transactions: TransactionRow[],
+  selectedPortfolioId: string,
+  convert: (amount: number, from: string) => number,
+) {
   const states = new Map<string, { quantity: number; basis: number }>();
+  const holdings = new Map<string, RealizedHolding>();
   let realized = 0;
   const rows = transactions
     .filter(
@@ -34,12 +50,27 @@ export function calculateRealizedPnl(
     } else {
       const average = state.quantity ? state.basis / state.quantity : 0;
       const disposed = average * Number(row.shares);
-      realized += convert(Number(row.shares) * Number(row.price) - disposed, row.currency);
+      const pnl = convert(Number(row.shares) * Number(row.price) - disposed, row.currency);
+      realized += pnl;
+      const holding = holdings.get(row.security_listing_id) ?? {
+        listingId: row.security_listing_id,
+        ticker: row.ticker,
+        market: row.market,
+        pnl: 0,
+      };
+      holding.pnl += pnl;
+      holdings.set(row.security_listing_id, holding);
       state.quantity -= Number(row.shares);
       state.basis -= disposed;
       if (state.quantity === 0) state.basis = 0;
     }
     states.set(key, state);
   }
-  return realized;
+  return {
+    total: realized,
+    holdings: [...holdings.values()].sort(
+      (left, right) =>
+        Math.abs(right.pnl) - Math.abs(left.pnl) || left.ticker.localeCompare(right.ticker),
+    ),
+  };
 }
