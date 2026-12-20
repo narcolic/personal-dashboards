@@ -141,7 +141,10 @@ function PortfolioPage() {
       const region = rowRegions.get(row.id) ?? t("portfolio.unknown");
       const matchesQuery =
         !query ||
-        (row.moneyMarket ? `${t("mmf.flexFund")} MMF ${row.moneyMarket.currency}` : row.ticker)
+        (row.moneyMarket
+          ? `${row.moneyMarket.accountLabel} ${t("mmf.flexFund")} MMF ${row.moneyMarket.currency}`
+          : row.ticker
+        )
           .toLowerCase()
           .includes(query) ||
         (row.quote?.shortName || row.name || row.asset_type).toLowerCase().includes(query);

@@ -69,6 +69,12 @@ export function mutateFund(id: string, operation: "events" | "plan" | "rate", bo
     body: JSON.stringify(body),
   });
 }
+export function renameFund(id: string, accountLabel: string) {
+  return apiFetch<{ accountLabel: string }>(`${base}/${id}/label`, {
+    method: "POST",
+    body: JSON.stringify({ accountLabel }),
+  });
+}
 export function revalueFunds() {
   return apiFetch<{ observations: number; warnings: string[] }>(`${base}/revalue`, {
     method: "POST",

@@ -9,6 +9,7 @@ import {
   listFunds,
   moneyMarketKey,
   mutateFund,
+  renameFund,
   plans,
   moneyMarketQuoteKey,
   quoteFunds,
@@ -149,6 +150,14 @@ export function CreateForm({
             placeholder={t("mmf.selectPortfolio")}
           />
         </Field>
+        <Field label={t("mmf.account")}>
+          <input
+            className={control}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            maxLength={100}
+          />
+        </Field>
         <Field label={t("mmf.currency")}>
           <TerminalSelect
             ariaLabel={t("mmf.currency")}
@@ -259,14 +268,6 @@ export function CreateForm({
           <Field label={t("mmf.manualOverride")}>
             <NumberInput value={apy} onChange={setApy} min={-100} max={100} />
           </Field>
-          <Field label={t("mmf.account")}>
-            <input
-              className={control}
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              maxLength={100}
-            />
-          </Field>
         </div>
       </details>
       {mutation.isError && (
@@ -289,6 +290,61 @@ export function CreateForm({
   );
 }
 export type Action = "Deposit" | "Withdrawal" | "Reconcile" | "Plan" | "Rate";
+
+export function AccountLabelForm({
+  fund,
+  onDone,
+  onCancel,
+}: {
+  fund: FundPosition;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [label, setLabel] = useState(fund.accountLabel);
+  const trimmedLabel = label.trim();
+  const mutation = useMutation({
+    mutationFn: () => renameFund(fund.id, trimmedLabel),
+    onSuccess: onDone,
+  });
+  const canSave =
+    !mutation.isPending && trimmedLabel.length > 0 && trimmedLabel !== fund.accountLabel;
+
+  return (
+    <form
+      className="space-y-3 rounded-lg border border-border p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSave) mutation.mutate();
+      }}
+    >
+      <Field label={t("mmf.account")}>
+        <input
+          className={control}
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          maxLength={100}
+          required
+          disabled={mutation.isPending}
+        />
+      </Field>
+      {mutation.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {mutation.error.message}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" className={button} disabled={mutation.isPending} onClick={onCancel}>
+          {t("mmf.cancel")}
+        </button>
+        <button className={primary} disabled={!canSave}>
+          {t("mmf.save")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function ActionForm({
   fund,
   action,

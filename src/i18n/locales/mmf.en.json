@@ -23,6 +23,8 @@
   "cancel": "Cancel",
   "save": "Save",
   "earnings": "Total earnings",
+  "earningsPct": "Lifetime earnings as a percentage of net contributions",
+  "earningsPctUnavailable": "Return percentage unavailable without positive net contributions",
   "monthlyEarnings": "Earned this month",
   "allTimeEarnings": "All-time earnings",
   "trackedSince": "Tracked since {{date}}",
@@ -51,7 +53,8 @@
     "Withdrawal": "Withdraw",
     "Reconcile": "Reconcile balance",
     "Plan": "Change plan",
-    "Rate": "Manual APY"
+    "Rate": "Manual APY",
+    "Label": "Edit account label"
   },
   "movement": "Movement source or destination",
   "external": "Outside portfolio",

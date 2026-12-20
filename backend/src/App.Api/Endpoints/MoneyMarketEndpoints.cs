@@ -18,6 +18,8 @@ public static class MoneyMarketEndpoints
             Run(async () => Results.Ok(await store.ChangePlanAsync(user.UserId,id,input,ct))));
         group.MapPost("/{id:guid}/rate", (Guid id,MoneyMarketRateInput input,MoneyMarketStore store,ICurrentUser user,CancellationToken ct) =>
             Run(async () => Results.Ok(await store.SetRateAsync(user.UserId,id,input,ct))));
+        group.MapPost("/{id:guid}/label", (Guid id, MoneyMarketAccountLabelInput input, MoneyMarketStore store, ICurrentUser user, CancellationToken ct) =>
+            Run(async () => Results.Ok(new { accountLabel = await store.RenameAsync(user.UserId, id, input, ct) })));
         group.MapPost("/quotes", (DateOnly date, bool? retryFailed, FidelityYieldProvider provider, MoneyMarketStore store, ICurrentUser user, CancellationToken ct) =>
             Run(async () =>
             {

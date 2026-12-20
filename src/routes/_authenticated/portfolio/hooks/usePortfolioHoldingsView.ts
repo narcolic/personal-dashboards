@@ -1,4 +1,5 @@
 import { listFunds, moneyMarketKey } from "@/lib/portfolio/moneyMarket/api";
+import { countFundTransactions } from "@/lib/portfolio/moneyMarket/metrics";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -99,7 +100,7 @@ export function usePortfolioHoldingsView() {
         (fund): RowWithNative => ({
           id: fund.id,
           ticker: `MMF:${fund.id}`,
-          name: `Revolut ${fund.plan}${fund.accountLabel !== "Personal" ? ` | ${fund.accountLabel}` : ""}`,
+          name: `Revolut ${fund.plan}`,
           asset_type: "money_market",
           market: null,
           currency: fund.currency,
@@ -108,7 +109,7 @@ export function usePortfolioHoldingsView() {
           avg_cost: 0,
           notes: null,
           portfolio_id: fund.portfolioId,
-          tx_count: fund.events.length,
+          tx_count: countFundTransactions(fund.events),
           first_date: fund.openingDate,
           last_date: fund.events.at(-1)?.date ?? fund.openingDate,
           security_listing_id: "",

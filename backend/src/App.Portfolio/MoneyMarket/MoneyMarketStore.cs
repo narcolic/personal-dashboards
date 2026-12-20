@@ -12,6 +12,7 @@ public sealed record MoneyMarketMutation(Guid RequestId, MoneyMarketEventKind Ki
     decimal Amount, decimal? PendingEarnings, string? Notes, decimal CashAmount = 0m);
 public sealed record MoneyMarketPlanInput(DateOnly Date, MoneyMarketPlan Plan);
 public sealed record MoneyMarketRateInput(DateOnly Date, decimal NetApy);
+public sealed record MoneyMarketAccountLabelInput(string? AccountLabel);
 public sealed record MoneyMarketPositionView(Guid Id, Guid PortfolioId, string PortfolioName, string Currency, string AccountLabel,
     MoneyMarketPlan Plan, DateOnly OpeningDate, MoneyMarketValuation Valuation, decimal? NetApy, DateOnly? RateDate,
     bool EstimatedRate, IReadOnlyList<MoneyMarketEventView> Events);
@@ -167,6 +168,24 @@ public sealed class MoneyMarketStore(AppDataSource dataSource, TimeProvider time
             var plan = state.Plans.Where(x => x.Date <= input.Date).MaxBy(x => x.Date)!.Plan;
             await AddRate(db,tx,user,id,input.Date,plan,input.NetApy,token).ConfigureAwait(false);
         },ct);
+
+    public Task<string> RenameAsync(Guid user, Guid id, MoneyMarketAccountLabelInput input, CancellationToken ct) =>
+        dataSource.ExecuteAsUserAsync(user, async (db, tx, token) =>
+        {
+            var label = input.AccountLabel?.Trim();
+            if (string.IsNullOrEmpty(label) || label.Length > 100)
+                throw new ArgumentException("Account label must contain between 1 and 100 characters.");
+
+            await PortfolioAccountingGuard.LockUserAsync(db, tx, user, token).ConfigureAwait(false);
+            await using var cmd = Command(db, tx, """
+                update public.money_market_positions
+                set account_label = $1
+                where id = $2 and user_id = $3
+                returning account_label
+                """, (NpgsqlDbType.Text, label), (NpgsqlDbType.Uuid, id), (NpgsqlDbType.Uuid, user));
+            return await cmd.ExecuteScalarAsync(token).ConfigureAwait(false) as string
+                ?? throw new KeyNotFoundException("Fund not found.");
+        }, ct);
 
     private Task<MoneyMarketPositionView> ChangeAsync(Guid user, Guid id,
         Func<NpgsqlConnection,NpgsqlTransaction,State,CancellationToken,Task> mutation, CancellationToken ct) =>

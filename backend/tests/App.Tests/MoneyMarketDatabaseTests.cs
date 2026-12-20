@@ -47,6 +47,8 @@ public sealed class MoneyMarketDatabaseTests
             Assert.NotNull(root);
             var path = Directory.GetFiles(Path.Combine(root.FullName, "supabase", "migrations"), "*_money_market_funds.sql").Single();
             await using (var migration = new NpgsqlCommand(await File.ReadAllTextAsync(path), db)) await migration.ExecuteNonQueryAsync();
+            var labelsPath = Directory.GetFiles(Path.Combine(root.FullName, "supabase", "migrations"), "*_money_market_account_labels.sql").Single();
+            await using (var migration = new NpgsqlCommand(await File.ReadAllTextAsync(labelsPath), db)) await migration.ExecuteNonQueryAsync();
             var owner = Guid.NewGuid(); var other = Guid.NewGuid(); var portfolio = Guid.NewGuid(); var position = Guid.NewGuid(); var request = Guid.NewGuid();
             await using (var seed = new NpgsqlCommand("insert into auth.users values ($1),($2)", db))
             {
@@ -137,6 +139,27 @@ public sealed class MoneyMarketDatabaseTests
             Assert.Equal(5,filtered.Count);
             Assert.Equal(history.Rows.Skip(1).Take(2).Select(row=>row.Id),filtered.Rows.Select(row=>row.Id));
             Assert.Equal(0,(await queries.ListAsync(owner,new ActivityListFilter(filter with { PortfolioId = otherPortfolio }))).Count);
+
+            // Account labels are editable metadata; balances, opening checkpoints and audit history are preserved.
+            var beforeRename = Assert.Single(await store.ListAsync(other, default));
+            Assert.Equal("Revolut Lela", await store.RenameAsync(other, id, new(" Revolut Lela "), default));
+            var renamed = Assert.Single(await store.ListAsync(other, default));
+            Assert.Equal("Revolut Lela", renamed.AccountLabel);
+            Assert.Equal(beforeRename.Valuation.Balance, renamed.Valuation.Balance);
+            Assert.Equal(beforeRename.Valuation.TotalEarnings, renamed.Valuation.TotalEarnings);
+            Assert.Equal(beforeRename.OpeningDate, renamed.OpeningDate);
+            Assert.Equal(beforeRename.Events.ToArray(), renamed.Events.ToArray());
+            Assert.Equal(5, (await queries.ListAsync(other, new ActivityListFilter(filter with { Ticker = "Revolut Lela" }))).Count);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => store.RenameAsync(owner, id, new("Other account"), default));
+            Assert.Null(await Execute(owner, "update public.money_market_positions set account_label='Other account' where id=$1 returning account_label", id));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.RenameAsync(other, id, new("  "), default));
+            var openingImmutable = await Assert.ThrowsAsync<PostgresException>(() => Execute(other, "update public.money_market_positions set opening_balance=1 where id=$1", id));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, openingImmutable.SqlState);
+            await store.CreateAsync(other, input with { Id = Guid.NewGuid(), AccountLabel = "Revolut Makis" }, default);
+            var duplicateLabel = await Assert.ThrowsAsync<PostgresException>(() => store.RenameAsync(other, id, new("Revolut Makis"), default));
+            Assert.Equal(PostgresErrorCodes.UniqueViolation, duplicateLabel.SqlState);
+            Assert.Equal("Revolut Lela", Assert.Single(await store.ListAsync(other, default), fund => fund.Id == id).AccountLabel);
+
             // Quotes are available without owning a position; use only observations up to the requested date.
             await using (var quoteSeed = new NpgsqlCommand("""
                 insert into public.money_market_fund_yields(isin, valuation_date, daily_factor, source, estimated)

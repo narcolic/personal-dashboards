@@ -164,6 +164,7 @@
     "scope": "SCOPE",
     "dayPnl": "DAY P&L",
     "unrealized": "UNREALIZED",
+    "profitLoss": "P&L",
     "realized": "REALIZED",
     "totalUnrealizedPnl": "TOTAL UNREALIZED P&L",
     "bestPerformer": "BEST PERFORMER",

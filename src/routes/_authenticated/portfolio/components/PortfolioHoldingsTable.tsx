@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { TerminalCard } from "@/components/terminal/TerminalCard";
 import { TerminalTable, TerminalTd, TerminalTh } from "@/components/terminal/TerminalTable";
 import { fmt, fmtCurrency, fmtPct } from "@/lib/portfolio/formatters";
+import { fundEarningsPct } from "@/lib/portfolio/moneyMarket/metrics";
 import type { Enriched } from "@/lib/portfolio/types";
 
 type RowWithNative = Enriched & { _nativeCurrency: string };
@@ -59,11 +60,7 @@ export function PortfolioHoldingsTable({
       const dir = sortDirection === "asc" ? 1 : -1;
       switch (sortKey) {
         case "ticker":
-          return (
-            (a.moneyMarket ? `${t("mmf.flexFund")} ${a.currency}` : a.ticker).localeCompare(
-              b.moneyMarket ? `${t("mmf.flexFund")} ${b.currency}` : b.ticker,
-            ) * dir
-          );
+          return getRowTicker(a).localeCompare(getRowTicker(b)) * dir;
         case "name":
           return getRowName(a).localeCompare(getRowName(b)) * dir;
         case "shares":
@@ -84,15 +81,20 @@ export function PortfolioHoldingsTable({
           return (a.tx_count - b.tx_count) * dir;
         case "unrealized":
           return (
-            (convert(a.unrealized, a._nativeCurrency) - convert(b.unrealized, b._nativeCurrency)) *
+            (convert(getRowProfit(a), a._nativeCurrency) -
+              convert(getRowProfit(b), b._nativeCurrency)) *
             dir
           );
-        case "unrealizedPct":
-          return (a.unrealizedPct - b.unrealizedPct) * dir;
+        case "unrealizedPct": {
+          const aPct = getRowProfitPct(a);
+          const bPct = getRowProfitPct(b);
+          if (aPct === null || bPct === null) return aPct === bPct ? 0 : aPct === null ? 1 : -1;
+          return (aPct - bPct) * dir;
+        }
       }
     });
     return out;
-  }, [convert, rows, sortDirection, sortKey, t]);
+  }, [convert, rows, sortDirection, sortKey]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -132,10 +134,12 @@ export function PortfolioHoldingsTable({
               const marketValue = isHoldingsPage
                 ? fmtCurrency(row.marketValue, nativeCurrency)
                 : formatDisplayCurrency(convert(row.marketValue, nativeCurrency));
-              const unrealizedValue = isHoldingsPage
-                ? fmtCurrency(Math.abs(row.unrealized), nativeCurrency)
-                : formatDisplayCurrency(Math.abs(convert(row.unrealized, nativeCurrency)));
-              const positive = (row.moneyMarket?.valuation.totalEarnings ?? row.unrealized) >= 0;
+              const profit = getRowProfit(row);
+              const profitPct = getRowProfitPct(row);
+              const profitValue = isHoldingsPage
+                ? fmtCurrency(Math.abs(profit), nativeCurrency)
+                : formatDisplayCurrency(Math.abs(convert(profit, nativeCurrency)));
+              const positive = profit >= 0;
               return (
                 <button
                   key={row.id}
@@ -146,12 +150,11 @@ export function PortfolioHoldingsTable({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-bold text-primary">
-                        {row.moneyMarket ? `${t("mmf.flexFund")} ${row.currency}` : row.ticker}
+                      <div className="font-bold text-primary [overflow-wrap:anywhere]">
+                        {getRowTicker(row)}
                       </div>
                       <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {getRowName(row)}
-                        {!row.moneyMarket ? ` / ${nativeCurrency}` : ""}
+                        {row.moneyMarket ? t("mmf.flexFund") : getRowName(row)} / {nativeCurrency}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
@@ -160,11 +163,19 @@ export function PortfolioHoldingsTable({
                         className={`mt-1 text-xs tabular-nums ${positive ? "text-bull" : "text-bear"}`}
                       >
                         {row.moneyMarket ? (
-                          `${t("mmf.earnings")}: ${isHoldingsPage ? fmtCurrency(row.moneyMarket.valuation.totalEarnings, nativeCurrency) : formatDisplayCurrency(convert(row.moneyMarket.valuation.totalEarnings, nativeCurrency))}`
+                          <>
+                            {t("mmf.earnings")}: {positive ? "+" : "-"}
+                            {profitValue}
+                            {profitPct !== null && (
+                              <span className="block" title={t("mmf.earningsPct")}>
+                                {fmtPct(profitPct)}
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <>
                             {positive ? "+" : "-"}
-                            {unrealizedValue} | {fmtPct(Math.abs(row.unrealizedPct))}
+                            {profitValue} | {fmtPct(Math.abs(row.unrealizedPct))}
                           </>
                         )}
                       </div>
@@ -265,7 +276,7 @@ export function PortfolioHoldingsTable({
                   className="text-right cursor-pointer select-none"
                   onClick={() => toggleSort("unrealized")}
                 >
-                  {t("portfolio.unrealized")}
+                  {t("portfolio.profitLoss")}
                   {!isHoldingsPage ? ` (${display})` : ""}
                   {sortMark("unrealized")}
                 </TerminalTh>
@@ -282,13 +293,14 @@ export function PortfolioHoldingsTable({
               {sortedRows.map((row) => {
                 const nativeCurrency = row._nativeCurrency;
                 const marketValue = convert(row.marketValue, nativeCurrency);
-                const unrealized = convert(row.unrealized, nativeCurrency);
+                const profit = getRowProfit(row);
+                const profitPct = getRowProfitPct(row);
                 const marketValueLabel = isHoldingsPage
                   ? fmtCurrency(row.marketValue, nativeCurrency)
                   : formatDisplayCurrency(marketValue);
-                const unrealizedLabel = isHoldingsPage
-                  ? fmtCurrency(row.unrealized, nativeCurrency)
-                  : formatDisplayCurrency(unrealized);
+                const profitLabel = isHoldingsPage
+                  ? fmtCurrency(profit, nativeCurrency)
+                  : formatDisplayCurrency(convert(profit, nativeCurrency));
 
                 return (
                   <tr
@@ -306,17 +318,18 @@ export function PortfolioHoldingsTable({
                     }`}
                   >
                     <td className="px-3 py-3 text-left">
-                      <div className="font-bold text-primary">
-                        {row.moneyMarket ? `${t("mmf.flexFund")} ${row.currency}` : row.ticker}
+                      <div className="max-w-[220px] font-bold text-primary [overflow-wrap:anywhere]">
+                        {getRowTicker(row)}
                       </div>
-                      {showNameColumn ? (
-                        !row.moneyMarket && (
-                          <div className="text-xs text-muted-foreground">{nativeCurrency}</div>
-                        )
+                      {row.moneyMarket ? (
+                        <div className="text-xs text-muted-foreground">
+                          {t("mmf.flexFund")} / {nativeCurrency}
+                        </div>
+                      ) : showNameColumn ? (
+                        <div className="text-xs text-muted-foreground">{nativeCurrency}</div>
                       ) : (
                         <div className="max-w-[180px] truncate text-xs text-muted-foreground">
-                          {getRowName(row)}
-                          {!row.moneyMarket ? ` | ${nativeCurrency}` : ""}
+                          {getRowName(row)} | {nativeCurrency}
                         </div>
                       )}
                     </td>
@@ -352,15 +365,27 @@ export function PortfolioHoldingsTable({
                     ) : null}
                     <TerminalTd>{marketValueLabel}</TerminalTd>
                     {!isDashboardPreview ? <TerminalTd>{row.tx_count}</TerminalTd> : null}
-                    <TerminalTd
-                      tone={row.moneyMarket ? undefined : row.unrealized >= 0 ? "bull" : "bear"}
-                    >
-                      {row.moneyMarket ? "—" : unrealizedLabel}
+                    <TerminalTd tone={profit >= 0 ? "bull" : "bear"}>
+                      <span title={row.moneyMarket ? t("mmf.earnings") : undefined}>
+                        {profitLabel}
+                      </span>
                     </TerminalTd>
                     <TerminalTd
-                      tone={row.moneyMarket ? undefined : row.unrealizedPct >= 0 ? "bull" : "bear"}
+                      tone={profitPct === null ? undefined : profitPct >= 0 ? "bull" : "bear"}
                     >
-                      {row.moneyMarket ? "—" : fmtPct(row.unrealizedPct)}
+                      <span
+                        title={
+                          row.moneyMarket
+                            ? t(
+                                profitPct === null
+                                  ? "mmf.earningsPctUnavailable"
+                                  : "mmf.earningsPct",
+                              )
+                            : undefined
+                        }
+                      >
+                        {profitPct === null ? "—" : fmtPct(profitPct)}
+                      </span>
                     </TerminalTd>
                   </tr>
                 );
@@ -380,4 +405,16 @@ export function PortfolioHoldingsTable({
 
 function getRowName(row: RowWithNative) {
   return row.quote?.shortName || row.name || row.asset_type;
+}
+
+function getRowTicker(row: RowWithNative) {
+  return row.moneyMarket?.accountLabel ?? row.ticker;
+}
+
+function getRowProfit(row: RowWithNative): number {
+  return row.moneyMarket?.valuation.totalEarnings ?? row.unrealized;
+}
+
+function getRowProfitPct(row: RowWithNative): number | null {
+  return row.moneyMarket ? fundEarningsPct(row.moneyMarket.valuation) : row.unrealizedPct;
 }

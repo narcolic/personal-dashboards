@@ -17,7 +17,12 @@ import {
   type FundPosition,
 } from "@/lib/portfolio/moneyMarket/api";
 
-import { CreateForm, ActionForm, type Action } from "./components/MoneyMarketForms";
+import {
+  AccountLabelForm,
+  CreateForm,
+  ActionForm,
+  type Action,
+} from "./components/MoneyMarketForms";
 
 export const Route = createFileRoute("/_authenticated/portfolio/money-market")({
   component: MoneyMarketPage,
@@ -143,7 +148,11 @@ function MoneyMarketPage() {
 }
 function FundCard({ fund, onDone }: { fund: FundPosition; onDone: () => void }) {
   const { t } = useTranslation();
-  const [action, setAction] = useState<Action | null>(null);
+  const [action, setAction] = useState<Action | "Label" | null>(null);
+  const finishAction = () => {
+    setAction(null);
+    onDone();
+  };
   const v = fund.valuation;
   const money = (n: number) => fmtCurrency(n, fund.currency);
   const rate = fund.netApy;
@@ -179,7 +188,18 @@ function FundCard({ fund, onDone }: { fund: FundPosition; onDone: () => void }) 
     [t("mmf.lastConfirmation"), v.lastConfirmation],
     [t("mmf.rateDate"), fund.rateDate ?? "\u2014"],
   ];
-  const actions: Action[] = ["Deposit", "Withdrawal", "Reconcile", "Plan", "Rate"];
+  const actions: (Action | "Label")[] = [
+    "Deposit",
+    "Withdrawal",
+    "Reconcile",
+    "Plan",
+    "Rate",
+    "Label",
+  ];
+  const accountDescription =
+    fund.accountLabel === fund.portfolioName
+      ? fund.accountLabel
+      : `${fund.accountLabel} / ${fund.portfolioName}`;
   return (
     <TerminalCard className="font-analytics rounded-[20px]!" bodyClassName="p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
@@ -187,9 +207,8 @@ function FundCard({ fund, onDone }: { fund: FundPosition; onDone: () => void }) 
           <h2 className="text-base font-semibold text-foreground">
             {fund.currency} <span className="text-muted-foreground font-normal">/</span> {fund.plan}
           </h2>
-          <p className="mt-1 text-xs text-muted-foreground truncate" title={fund.portfolioName}>
-            {fund.portfolioName}
-            {fund.accountLabel !== "Personal" ? ` / ${fund.accountLabel}` : ""}
+          <p className="mt-1 text-xs text-muted-foreground truncate" title={accountDescription}>
+            {accountDescription}
           </p>
         </div>
         <div className="shrink-0">
@@ -265,16 +284,17 @@ function FundCard({ fund, onDone }: { fund: FundPosition; onDone: () => void }) 
       {action && (
         <div className="mt-4 border-t border-border/50 pt-3 space-y-3">
           <h3 className="text-sm font-semibold">{t(`mmf.action.${action}`)}</h3>
-          <ActionForm
-            key={action}
-            fund={fund}
-            action={action}
-            onDone={() => {
-              setAction(null);
-              onDone();
-            }}
-            onCancel={() => setAction(null)}
-          />
+          {action === "Label" ? (
+            <AccountLabelForm fund={fund} onDone={finishAction} onCancel={() => setAction(null)} />
+          ) : (
+            <ActionForm
+              key={action}
+              fund={fund}
+              action={action}
+              onDone={finishAction}
+              onCancel={() => setAction(null)}
+            />
+          )}
         </div>
       )}
       <details className="mt-5 border-t border-border/50 pt-4 text-xs text-muted-foreground">
