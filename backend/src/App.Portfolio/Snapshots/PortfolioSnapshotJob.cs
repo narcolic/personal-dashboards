@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PortfolioTerminal.Portfolio.MoneyMarket;
 using PortfolioTerminal.Portfolio.MarketData;
 using PortfolioTerminal.Portfolio.Cash;
 
@@ -8,7 +9,9 @@ public sealed class PortfolioSnapshotJob(
     IPortfolioSnapshotStore store,
     IQuoteService quoteService,
     IFxRateService fxRateService,
-    TimeProvider timeProvider) : IPortfolioSnapshotJob
+    TimeProvider timeProvider,
+    IMoneyMarketSnapshotReader? moneyMarket = null,
+    IMoneyMarketYieldRefresh? yieldRefresh = null) : IPortfolioSnapshotJob
 {
     private static readonly TimeZoneInfo AthensTimeZone =
         TimeZoneInfo.FindSystemTimeZoneById("Europe/Athens");
@@ -37,7 +40,19 @@ public sealed class PortfolioSnapshotJob(
             .ToArray();
         var holdings = Aggregate(transactions);
         var accounting = BuildAccounting(transactions, withdrawals, valuationDate);
-        if (holdings.Length == 0 && accounting.Length == 0)
+        var funds = moneyMarket is null ? [] : await moneyMarket.ReadSnapshotsAsync(valuationDate, cancellationToken).ConfigureAwait(false);
+        // A scheduled snapshot is also the daily rate refresh. Do not fetch workbooks if
+        // the optional migration is absent or no funds existed at the valuation date.
+        FidelityRefreshResult? refresh = null;
+        if (funds.Count > 0 && moneyMarket is not null && yieldRefresh is not null)
+        {
+            refresh = await yieldRefresh.RefreshAsync(cancellationToken).ConfigureAwait(false);
+            if (refresh.Observations > 0)
+                funds = await moneyMarket.ReadSnapshotsAsync(valuationDate, cancellationToken).ConfigureAwait(false);
+        }
+        if (funds.Any(row => row.Position.Valuation.IsIncomplete))
+            return Skipped("incomplete_money_market_rates", snapshotDate);
+        if (holdings.Length == 0 && accounting.Length == 0 && funds.Count == 0)
         {
             return Completed(snapshotDate, rows: 0, users: 0, symbols: 0);
         }
@@ -47,7 +62,7 @@ public sealed class PortfolioSnapshotJob(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.Ordinal)
             .ToArray();
-        var quoteTask = quoteService.GetAsync(symbols, cancellationToken);
+        var quoteTask = symbols.Length == 0 ? Task.FromResult(new QuoteLookupResult([], [])) : quoteService.GetAsync(symbols, cancellationToken);
         var fxTask = fxRateService.GetAsync("USD", cancellationToken);
         await Task.WhenAll(quoteTask, fxTask).ConfigureAwait(false);
         var quoteResult = await quoteTask.ConfigureAwait(false);
@@ -71,7 +86,13 @@ public sealed class PortfolioSnapshotJob(
             throw new InvalidOperationException("The FX provider returned no usable rates.");
         }
 
-        var enriched = Enrich(holdings, quoteResult.Quotes);
+        if (funds.Count > 0 && (!rates.ContainsKey("EUR") || funds.Any(f => !rates.ContainsKey(f.Position.Currency))))
+            return Skipped("incomplete_money_market_fx", snapshotDate);
+        var enriched = Enrich(holdings, quoteResult.Quotes).Concat(funds.Select(f => new EnrichedSnapshotHolding(
+            f.UserId, $"MMF:{f.Position.Id}", f.Position.PortfolioId, f.Position.PortfolioName,
+            f.Position.Currency, f.Position.Valuation.Balance, f.Position.Valuation.Balance, f.Position.Valuation.TotalEarnings))).ToArray();
+        accounting = accounting.Concat(funds.Select(f => new AccountingRow(f.UserId, f.Position.PortfolioId,
+            f.Position.PortfolioName, f.Position.Currency, f.CashChange, 0m, f.ExternalFlow))).ToArray();
         var quoteMetadata = JsonSerializer.SerializeToElement(new
         {
             provider = "yahoo-chart",
@@ -85,6 +106,8 @@ public sealed class PortfolioSnapshotJob(
                 .Order(StringComparer.Ordinal)
                 .ToArray(),
             failed = Array.Empty<object>(),
+            includesMoneyMarket = funds.Count > 0,
+            moneyMarketRefreshWarnings = refresh?.Warnings ?? [],
         });
         var fxMetadata = JsonSerializer.SerializeToElement(new
         {
@@ -105,7 +128,7 @@ public sealed class PortfolioSnapshotJob(
         return Completed(
             snapshotDate,
             records.Count,
-            enriched.Select(row => row.UserId).Distinct().Count(),
+            records.Select(row => row.UserId).Distinct().Count(),
             symbols.Length);
     }
 
@@ -334,6 +357,18 @@ public sealed class PortfolioSnapshotJob(
         var marketValueUsd = rows.Sum(row => Convert(row.MarketValue, row.Currency, "USD", rates));
         var costBasisEur = rows.Sum(row => Convert(row.CostBasis, row.Currency, "EUR", rates));
         var costBasisUsd = rows.Sum(row => Convert(row.CostBasis, row.Currency, "USD", rates));
+        // Preserve the established securities P&L fields; attach the fund income separately
+        // to each scope's snapshot metadata, not to realized sale gains.
+        var metadata = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(quoteMetadata.GetRawText())!;
+        var mmfRows = rows.Where(row => row.MoneyMarketEarnings.HasValue).ToArray();
+        metadata["includesMoneyMarket"] = JsonSerializer.SerializeToElement(mmfRows.Length > 0);
+        if (mmfRows.Length > 0)
+        {
+            metadata["moneyMarketValueEur"] = JsonSerializer.SerializeToElement(mmfRows.Sum(row => Convert(row.MarketValue, row.Currency, "EUR", rates)));
+            metadata["moneyMarketValueUsd"] = JsonSerializer.SerializeToElement(mmfRows.Sum(row => Convert(row.MarketValue, row.Currency, "USD", rates)));
+            metadata["moneyMarketEarningsEur"] = JsonSerializer.SerializeToElement(mmfRows.Sum(row => Convert(row.MoneyMarketEarnings!.Value, row.Currency, "EUR", rates)));
+            metadata["moneyMarketEarningsUsd"] = JsonSerializer.SerializeToElement(mmfRows.Sum(row => Convert(row.MoneyMarketEarnings!.Value, row.Currency, "USD", rates)));
+        }
         var cashRows = accounting.ToArray();
         var cashEur = cashRows.Sum(row => Convert(row.Cash, row.Currency, "EUR", rates));
         var cashUsd = cashRows.Sum(row => Convert(row.Cash, row.Currency, "USD", rates));
@@ -357,7 +392,7 @@ public sealed class PortfolioSnapshotJob(
             costBasisUsd,
             unrealizedEur,
             unrealizedUsd,
-            quoteMetadata,
+            JsonSerializer.SerializeToElement(metadata),
             fxMetadata,
             cashEur,
             cashUsd,
@@ -365,10 +400,11 @@ public sealed class PortfolioSnapshotJob(
             marketValueUsd + cashUsd,
             realizedEur,
             realizedUsd,
-            realizedEur + unrealizedEur,
-            realizedUsd + unrealizedUsd,
+            realizedEur + unrealizedEur + mmfRows.Sum(row => Convert(row.MoneyMarketEarnings!.Value, row.Currency, "EUR", rates)),
+            realizedUsd + unrealizedUsd + mmfRows.Sum(row => Convert(row.MoneyMarketEarnings!.Value, row.Currency, "USD", rates)),
             externalFlowEur,
-            externalFlowUsd);
+            externalFlowUsd,
+            AccountingVersion: mmfRows.Length > 0 ? (short)5 : (short)4);
     }
 
     private static Dictionary<string, decimal> ReadRates(JsonElement payload)
@@ -465,5 +501,6 @@ public sealed class PortfolioSnapshotJob(
         string? PortfolioName,
         string Currency,
         decimal MarketValue,
-        decimal CostBasis);
+        decimal CostBasis,
+        decimal? MoneyMarketEarnings = null);
 }

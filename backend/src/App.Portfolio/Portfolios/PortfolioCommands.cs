@@ -74,6 +74,12 @@ public sealed class PortfolioCommands(AppDataSource dataSource) : IPortfolioComm
         }
         catch (PostgresException exception) when (
             exception.SqlState == PostgresErrorCodes.ForeignKeyViolation &&
+            exception.ConstraintName == "money_market_positions_portfolio_id_fkey")
+        {
+            return PortfolioMutationResult.Conflicted("This portfolio contains money market fund history.");
+        }
+        catch (PostgresException exception) when (
+            exception.SqlState == PostgresErrorCodes.ForeignKeyViolation &&
             exception.ConstraintName is "transactions_portfolio_id_fkey" or "positions_portfolio_id_fkey")
         {
             return PortfolioMutationResult.Conflicted(TransactionsMustBeDeleted);

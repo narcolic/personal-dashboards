@@ -2,6 +2,8 @@ import { calculateDailyChange, isTodayClosingSnapshot } from "@/lib/portfolio/ho
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActivity } from "@/routes/_authenticated/portfolio/hooks/useActivity";
+import { ActionBadge } from "@/routes/_authenticated/portfolio/components/TransactionsTable";
 import { TerminalCard } from "@/components/terminal/TerminalCard";
 import { TerminalTable } from "@/components/terminal/TerminalTable";
 import { TerminalSelect } from "@/components/ui/TerminalSelect";
@@ -52,6 +54,9 @@ function PortfolioPage() {
     holdingsQ,
     quotesQ,
     cashQ,
+    fundsQ,
+    mmfFxIncomplete,
+    mmfFxLoading,
     transactions,
     rows,
     display,
@@ -61,9 +66,10 @@ function PortfolioPage() {
   } = usePortfolioHoldingsView();
   const snapshotsQ = usePortfolioSnapshots();
 
+  const hasFunds = rows.some((row) => row.moneyMarket);
   const closingSnapshotValue = useMemo(
-    () => findClosingSnapshotValue(snapshotsQ.data ?? [], selected, display, convert),
-    [convert, display, selected, snapshotsQ.data],
+    () => findClosingSnapshotValue(snapshotsQ.data ?? [], selected, display, convert, hasFunds),
+    [convert, display, hasFunds, selected, snapshotsQ.data],
   );
   const scopedCash = useMemo(
     () =>
@@ -135,7 +141,9 @@ function PortfolioPage() {
       const region = rowRegions.get(row.id) ?? t("portfolio.unknown");
       const matchesQuery =
         !query ||
-        row.ticker.toLowerCase().includes(query) ||
+        (row.moneyMarket ? `${t("mmf.flexFund")} MMF ${row.moneyMarket.currency}` : row.ticker)
+          .toLowerCase()
+          .includes(query) ||
         (row.quote?.shortName || row.name || row.asset_type).toLowerCase().includes(query);
       const matchesAsset = assetTypeFilter === "__all__" || row.asset_type === assetTypeFilter;
       const matchesCurrency =
@@ -160,13 +168,16 @@ function PortfolioPage() {
     search,
     t,
   ]);
-  const recentTransactions = useMemo(
-    () =>
-      transactions
-        .filter((transaction) => selected === "__all__" || transaction.portfolio_id === selected)
-        .slice(0, 5),
-    [selected, transactions],
-  );
+  const recentActivity = useActivity({
+    portfolioId: selected === "__all__" ? undefined : selected,
+    page: 1,
+    pageSize: 5,
+  });
+  // Placeholder data may refer to a different selected portfolio; do not show it.
+  const recentTransactions =
+    recentActivity.isPlaceholderData || recentActivity.isError
+      ? []
+      : (recentActivity.data?.rows ?? []);
   const activeFilterCount =
     Number(assetTypeFilter !== "__all__") +
     Number(currencyFilter !== "__all__") +
@@ -178,11 +189,19 @@ function PortfolioPage() {
     holdingsQ.isLoading ||
     quotesQ.isLoading ||
     cashQ.isLoading ||
+    fundsQ.isLoading ||
+    mmfFxLoading ||
     snapshotsQ.isLoading
   ) {
     return <PortfolioSkeleton />;
   }
-  if (transactions.length === 0) return <PortfolioEmptyState />;
+  if (fundsQ.isError || mmfFxIncomplete || (hasFunds && cashQ.isError))
+    return (
+      <p role="alert" className="text-destructive">
+        {t("mmf.incompletePortfolio")}
+      </p>
+    );
+  if (transactions.length === 0 && rows.length === 0) return <PortfolioEmptyState />;
 
   const clearFilters = () => {
     setSearch("");
@@ -215,7 +234,25 @@ function PortfolioPage() {
           unrealizedPct={totals.unrealizedPct}
           realized={realized}
           currency={display}
+          dayChangeUnavailable={hasFunds && closingSnapshotValue === null}
+          flexEarnings={
+            hasFunds
+              ? rows.reduce(
+                  (sum, row) =>
+                    sum +
+                    (row.moneyMarket
+                      ? convert(row.moneyMarket.valuation.totalEarnings, row._nativeCurrency)
+                      : 0),
+                  0,
+                )
+              : undefined
+          }
         />
+        {rows.some((row) => row.moneyMarket?.valuation.isIncomplete) && (
+          <p role="status" className="text-amber-500 text-sm">
+            {t("mmf.incomplete")}
+          </p>
+        )}
       </section>
 
       <section id="holdings" className="scroll-mt-28 space-y-3" aria-labelledby="holdings-heading">
@@ -303,10 +340,12 @@ function PortfolioPage() {
           totalCount={rows.length}
           title=""
           onRowClick={(row) =>
-            void navigate({
-              to: "/portfolio/holdings/$ticker",
-              params: { ticker: row.ticker },
-            })
+            row.moneyMarket
+              ? void navigate({ to: "/portfolio/money-market" })
+              : void navigate({
+                  to: "/portfolio/holdings/$ticker",
+                  params: { ticker: row.ticker },
+                })
           }
         />
       </section>
@@ -377,22 +416,24 @@ function PortfolioPage() {
               </thead>
               <tbody>
                 {recentTransactions.map((transaction) => (
-                  <tr key={transaction.id} className="border-t border-border/60 text-xs">
+                  <tr
+                    key={`${transaction.kind}-${transaction.id}`}
+                    className="border-t border-border/60 text-xs"
+                  >
                     <td className="px-3 py-2 tabular-nums">{transaction.transaction_date}</td>
-                    <td className="px-3 py-2 font-bold text-primary">{transaction.ticker}</td>
+                    <td className="px-3 py-2 font-bold text-primary">
+                      {transaction.ticker ?? t("portfolio.actionWithdrawal")}
+                    </td>
                     <td className="hidden px-3 py-2 sm:table-cell">
                       {transaction.portfolio_id
                         ? (portfolioMap.get(transaction.portfolio_id) ?? "—")
                         : t("portfolio.unassigned")}
                     </td>
                     <td className="px-3 py-2 uppercase">
-                      {t(`portfolio.action${capitalize(transaction.action ?? "buy")}`)}
+                      <ActionBadge action={transaction.action} />
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {fmtCurrency(
-                        Number(transaction.shares) * Number(transaction.price),
-                        transaction.currency,
-                      )}
+                      {fmtCurrency(transaction.amount, transaction.currency)}
                     </td>
                   </tr>
                 ))}
@@ -458,7 +499,7 @@ function computeTotals(
   let quoteDayChange = 0;
   for (const row of rows) {
     marketValue += convert(row.marketValue, row._nativeCurrency);
-    costBasis += convert(row.costBasis, row._nativeCurrency);
+    if (!row.moneyMarket) costBasis += convert(row.costBasis, row._nativeCurrency);
     quoteDayChange += convert(row.dayChange, row._nativeCurrency);
   }
   const totalValue = marketValue + cashValue;
@@ -470,7 +511,10 @@ function computeTotals(
     quotes: rows.map((row) => row.quote),
     now: new Date(),
   });
-  const unrealized = marketValue - costBasis;
+  const unrealized = rows.reduce(
+    (sum, row) => sum + (row.moneyMarket ? 0 : convert(row.unrealized, row._nativeCurrency)),
+    0,
+  );
   return {
     marketValue: totalValue,
     costBasis,
@@ -486,6 +530,7 @@ function findClosingSnapshotValue(
   selectedPortfolioId: string,
   displayCurrency: string,
   convert: ConvFn,
+  hasFunds: boolean,
 ) {
   const scopeKey =
     selectedPortfolioId === "__all__"
@@ -499,7 +544,9 @@ function findClosingSnapshotValue(
       (row) =>
         row.scope_key === scopeKey &&
         isTodayClosingSnapshot(row, now) &&
-        isCompletePortfolioSnapshot(row),
+        isCompletePortfolioSnapshot(row) &&
+        (!hasFunds ||
+          (row.quote_metadata as Record<string, unknown> | null)?.includesMoneyMarket === true),
     )
     .sort((left, right) => {
       const dateOrder = right.snapshot_date.localeCompare(left.snapshot_date);

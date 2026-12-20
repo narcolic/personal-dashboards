@@ -4,6 +4,7 @@ using PortfolioTerminal.Travel;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class TravelDatabaseTests
 {
     [TravelDatabaseFact]

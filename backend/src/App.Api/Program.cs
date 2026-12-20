@@ -19,6 +19,7 @@ using PortfolioTerminal.Portfolio.Portfolios;
 using PortfolioTerminal.Portfolio.Holdings;
 using PortfolioTerminal.Portfolio.Cash;
 using PortfolioTerminal.Portfolio.MarketData;
+using PortfolioTerminal.Portfolio.MoneyMarket;
 using PortfolioTerminal.Portfolio.SecurityMetadata;
 using PortfolioTerminal.Portfolio.Snapshots;
 using PortfolioTerminal.Portfolio.TickerCatalog;
@@ -130,6 +131,11 @@ builder.Services.AddScoped<ISecurityListingResolver, SecurityListingResolver>();
 builder.Services.AddScoped<ISecurityMetadataCanonicalizer, SecurityMetadataCanonicalizer>();
 builder.Services.AddScoped<ISecurityMetadataStore, SecurityMetadataStore>();
 builder.Services.AddScoped<ISecurityMetadataRefreshJob, SecurityMetadataRefreshJob>();
+builder.Services.AddScoped<MoneyMarketStore>();
+builder.Services.AddScoped<IMoneyMarketSnapshotReader>(services => services.GetRequiredService<MoneyMarketStore>());
+builder.Services.AddSingleton<FidelityRefreshCache>();
+builder.Services.AddHttpClient<FidelityYieldProvider>(client => client.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddScoped<IMoneyMarketYieldRefresh>(services => services.GetRequiredService<FidelityYieldProvider>());
 builder.Services.AddScoped<IPortfolioQueries, PortfolioQueries>();
 builder.Services.AddScoped<IPortfolioCommands, PortfolioCommands>();
 builder.Services.AddScoped<IPortfolioHoldingQueries, PortfolioHoldingQueries>();
@@ -145,7 +151,8 @@ builder.Services.AddScoped<IPortfolioAnalysisService>(services => new PortfolioA
     services.GetRequiredService<IQuoteService>(),
     services.GetRequiredService<IFxRateService>(),
     services.GetRequiredService<TimeProvider>(),
-    services.GetRequiredService<IOptions<McpAuthOptions>>().Value.MaxHoldings));
+    services.GetRequiredService<IOptions<McpAuthOptions>>().Value.MaxHoldings,
+    services.GetRequiredService<MoneyMarketStore>()));
 builder.Services.AddScoped<ITickerCatalogQueries, TickerCatalogQueries>();
 builder.Services.AddScoped<ITransactionQueries, TransactionQueries>();
 builder.Services.AddScoped<PortfolioTerminal.Portfolio.Activity.IActivityQueries, PortfolioTerminal.Portfolio.Activity.ActivityQueries>();
@@ -210,6 +217,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 
 app.MapIdentityEndpoints();
 app.MapPortfolioEndpoints();
+app.MapMoneyMarketEndpoints();
 app.MapCarServiceEndpoints();
 app.MapSubscriptionEndpoints();
 app.MapTravelEndpoints();

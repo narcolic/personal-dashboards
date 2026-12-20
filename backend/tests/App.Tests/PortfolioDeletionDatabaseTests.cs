@@ -5,6 +5,7 @@ using PortfolioTerminal.Portfolio.Portfolios;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class PortfolioDeletionDatabaseTests
 {
     [ActivityDatabaseTheory]

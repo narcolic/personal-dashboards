@@ -1,3 +1,4 @@
+import { moneyMarketKey } from "@/lib/portfolio/moneyMarket/api";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
@@ -174,6 +175,9 @@ export function ActivityPage({
           [
             ...data.map((row) => (row.currency || "").toUpperCase()),
             ...tickerCatalog.map((row) => (row.currency || "").toUpperCase()),
+            "EUR",
+            "USD",
+            "GBP",
           ].filter(Boolean),
         ),
       ).sort(),
@@ -443,7 +447,10 @@ export function ActivityPage({
               label={t("portfolio.type")}
               value={typeFilter}
               onChange={(value) => updateFilter(() => setTypeFilter(value))}
-              options={ASSET_TYPES.map((type) => ({ value: type, label: type }))}
+              options={[
+                ...ASSET_TYPES.map((type) => ({ value: String(type), label: String(type) })),
+                { value: "money_market", label: t("mmf.title") },
+              ]}
               allLabel={t("portfolio.all")}
             />
             <ActivityFilterSelect
@@ -617,6 +624,14 @@ export function ActivityPage({
             await qc.invalidateQueries({ queryKey: portfolioQueryKeys.portfolios });
             invalidate();
             return result.id;
+          }}
+          onMoneyMarketSaved={() => {
+            void qc.invalidateQueries({ queryKey: moneyMarketKey });
+            invalidate();
+            setPage(1);
+            setEditing(null);
+            if (openAddTransaction) onAddHandled?.();
+            toast.success(t("portfolio.transactionAdded"));
           }}
           onSave={(value) => {
             if (editing.id) updateM.mutate({ ...value, id: editing.id });

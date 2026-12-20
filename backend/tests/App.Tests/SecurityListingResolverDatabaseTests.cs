@@ -4,6 +4,7 @@ using PortfolioTerminal.Portfolio.SecurityMetadata;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class SecurityListingResolverDatabaseTests
 {
     // Uses a disposable database, never the application's database.

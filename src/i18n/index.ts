@@ -10,6 +10,8 @@ import travelEn from "./locales/travel.en.json";
 import travelEl from "./locales/travel.el.json";
 import energyEn from "./locales/energy.en.json";
 import energyEl from "./locales/energy.el.json";
+import mmfEn from "./locales/mmf.en.json";
+import mmfEl from "./locales/mmf.el.json";
 
 const STORAGE_KEY = "app.language";
 const saved = typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null;
@@ -26,6 +28,7 @@ void i18n.use(initReactI18next).init({
         settings: settingsEn.settings,
         travel: travelEn,
         energy: energyEn,
+        mmf: mmfEn,
       },
     },
     el: {
@@ -37,6 +40,7 @@ void i18n.use(initReactI18next).init({
         settings: settingsEl.settings,
         travel: travelEl,
         energy: energyEl,
+        mmf: mmfEl,
       },
     },
   },

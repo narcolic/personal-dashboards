@@ -177,3 +177,22 @@ test("missing rates affect only nonzero contributions and withdrawals in the sel
     ["GBP"],
   );
 });
+
+
+test("fund checkpoints, earnings corrections and internal transfers are not fresh contributions", () => {
+  const fund: ContributionActivity = { ...buy, kind: "money_market", action: "mmf_deposit", amount: 300, fund_cash_amount: 0 };
+  const model = calculate([
+    { ...fund, action: "mmf_opening", amount: 10000 },
+    { ...fund, action: "mmf_reconcile", amount: 10006 },
+    fund,
+    { ...fund, amount: 150, fund_cash_amount: 150 },
+    { ...fund, amount: 80, fund_cash_amount: 30 },
+    { ...fund, action: "mmf_withdrawal", amount: 200, fund_cash_amount: 150 },
+    { ...fund, action: "mmf_withdrawal", amount: 70, fund_cash_amount: 70 },
+    buy,
+  ]);
+  assert.equal(model.total, 450);
+  assert.equal(model.withdrawals, 50);
+  assert.equal(model.months[0].byPortfolio["portfolio-a"], 450);
+  assert.deepEqual(model.missingCurrencies, []);
+});

@@ -32,6 +32,7 @@ import { Route as AuthenticatedSettingsSubscriptionsRouteImport } from "./routes
 import { Route as AuthenticatedSettingsPortfoliosRouteImport } from "./routes/_authenticated/settings/portfolios"
 import { Route as AuthenticatedPortfolioTransactionsRouteImport } from "./routes/_authenticated/portfolio/transactions"
 import { Route as AuthenticatedPortfolioPnlRouteImport } from "./routes/_authenticated/portfolio/pnl"
+import { Route as AuthenticatedPortfolioMoneyMarketRouteImport } from "./routes/_authenticated/portfolio/money-market"
 import { Route as AuthenticatedPortfolioInsightsRouteImport } from "./routes/_authenticated/portfolio/insights"
 import { Route as AuthenticatedPortfolioAnalyticsRouteImport } from "./routes/_authenticated/portfolio/analytics"
 import { Route as AuthenticatedPortfolioActivityRouteImport } from "./routes/_authenticated/portfolio/activity"
@@ -171,6 +172,12 @@ const AuthenticatedPortfolioPnlRoute =
     path: "/pnl",
     getParentRoute: () => AuthenticatedPortfolioRoute,
   } as any)
+const AuthenticatedPortfolioMoneyMarketRoute =
+  AuthenticatedPortfolioMoneyMarketRouteImport.update({
+    id: "/money-market",
+    path: "/money-market",
+    getParentRoute: () => AuthenticatedPortfolioRoute,
+  } as any)
 const AuthenticatedPortfolioInsightsRoute =
   AuthenticatedPortfolioInsightsRouteImport.update({
     id: "/insights",
@@ -250,6 +257,7 @@ export interface FileRoutesByFullPath {
   "/portfolio/activity": typeof AuthenticatedPortfolioActivityRoute
   "/portfolio/analytics": typeof AuthenticatedPortfolioAnalyticsRoute
   "/portfolio/insights": typeof AuthenticatedPortfolioInsightsRoute
+  "/portfolio/money-market": typeof AuthenticatedPortfolioMoneyMarketRoute
   "/portfolio/pnl": typeof AuthenticatedPortfolioPnlRoute
   "/portfolio/transactions": typeof AuthenticatedPortfolioTransactionsRoute
   "/settings/portfolios": typeof AuthenticatedSettingsPortfoliosRoute
@@ -280,6 +288,7 @@ export interface FileRoutesByTo {
   "/portfolio/activity": typeof AuthenticatedPortfolioActivityRoute
   "/portfolio/analytics": typeof AuthenticatedPortfolioAnalyticsRoute
   "/portfolio/insights": typeof AuthenticatedPortfolioInsightsRoute
+  "/portfolio/money-market": typeof AuthenticatedPortfolioMoneyMarketRoute
   "/portfolio/pnl": typeof AuthenticatedPortfolioPnlRoute
   "/portfolio/transactions": typeof AuthenticatedPortfolioTransactionsRoute
   "/settings/portfolios": typeof AuthenticatedSettingsPortfoliosRoute
@@ -316,6 +325,7 @@ export interface FileRoutesById {
   "/_authenticated/portfolio/activity": typeof AuthenticatedPortfolioActivityRoute
   "/_authenticated/portfolio/analytics": typeof AuthenticatedPortfolioAnalyticsRoute
   "/_authenticated/portfolio/insights": typeof AuthenticatedPortfolioInsightsRoute
+  "/_authenticated/portfolio/money-market": typeof AuthenticatedPortfolioMoneyMarketRoute
   "/_authenticated/portfolio/pnl": typeof AuthenticatedPortfolioPnlRoute
   "/_authenticated/portfolio/transactions": typeof AuthenticatedPortfolioTransactionsRoute
   "/_authenticated/settings/portfolios": typeof AuthenticatedSettingsPortfoliosRoute
@@ -352,6 +362,7 @@ export interface FileRouteTypes {
     | "/portfolio/activity"
     | "/portfolio/analytics"
     | "/portfolio/insights"
+    | "/portfolio/money-market"
     | "/portfolio/pnl"
     | "/portfolio/transactions"
     | "/settings/portfolios"
@@ -382,6 +393,7 @@ export interface FileRouteTypes {
     | "/portfolio/activity"
     | "/portfolio/analytics"
     | "/portfolio/insights"
+    | "/portfolio/money-market"
     | "/portfolio/pnl"
     | "/portfolio/transactions"
     | "/settings/portfolios"
@@ -417,6 +429,7 @@ export interface FileRouteTypes {
     | "/_authenticated/portfolio/activity"
     | "/_authenticated/portfolio/analytics"
     | "/_authenticated/portfolio/insights"
+    | "/_authenticated/portfolio/money-market"
     | "/_authenticated/portfolio/pnl"
     | "/_authenticated/portfolio/transactions"
     | "/_authenticated/settings/portfolios"
@@ -604,6 +617,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AuthenticatedPortfolioPnlRouteImport
       parentRoute: typeof AuthenticatedPortfolioRoute
     }
+    "/_authenticated/portfolio/money-market": {
+      id: "/_authenticated/portfolio/money-market"
+      path: "/money-market"
+      fullPath: "/portfolio/money-market"
+      preLoaderRoute: typeof AuthenticatedPortfolioMoneyMarketRouteImport
+      parentRoute: typeof AuthenticatedPortfolioRoute
+    }
     "/_authenticated/portfolio/insights": {
       id: "/_authenticated/portfolio/insights"
       path: "/insights"
@@ -706,6 +726,7 @@ interface AuthenticatedPortfolioRouteChildren {
   AuthenticatedPortfolioActivityRoute: typeof AuthenticatedPortfolioActivityRoute
   AuthenticatedPortfolioAnalyticsRoute: typeof AuthenticatedPortfolioAnalyticsRoute
   AuthenticatedPortfolioInsightsRoute: typeof AuthenticatedPortfolioInsightsRoute
+  AuthenticatedPortfolioMoneyMarketRoute: typeof AuthenticatedPortfolioMoneyMarketRoute
   AuthenticatedPortfolioPnlRoute: typeof AuthenticatedPortfolioPnlRoute
   AuthenticatedPortfolioTransactionsRoute: typeof AuthenticatedPortfolioTransactionsRoute
   AuthenticatedPortfolioIndexRoute: typeof AuthenticatedPortfolioIndexRoute
@@ -718,6 +739,8 @@ const AuthenticatedPortfolioRouteChildren: AuthenticatedPortfolioRouteChildren =
     AuthenticatedPortfolioActivityRoute: AuthenticatedPortfolioActivityRoute,
     AuthenticatedPortfolioAnalyticsRoute: AuthenticatedPortfolioAnalyticsRoute,
     AuthenticatedPortfolioInsightsRoute: AuthenticatedPortfolioInsightsRoute,
+    AuthenticatedPortfolioMoneyMarketRoute:
+      AuthenticatedPortfolioMoneyMarketRoute,
     AuthenticatedPortfolioPnlRoute: AuthenticatedPortfolioPnlRoute,
     AuthenticatedPortfolioTransactionsRoute:
       AuthenticatedPortfolioTransactionsRoute,

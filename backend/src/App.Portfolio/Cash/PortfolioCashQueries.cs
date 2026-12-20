@@ -60,6 +60,8 @@ public sealed class PortfolioCashQueries(AppDataSource dataSource) : IPortfolioC
             having sum(amount) <> 0 or sum(external_flow) <> 0 or sum(realized_adjustment) <> 0
             order by currency, portfolio_id;
             """;
+        if (await MoneyMarketCashLedger.IsAvailableAsync(connection, transaction, cancellationToken).ConfigureAwait(false))
+            command.CommandText = command.CommandText.Replace(") events", MoneyMarketCashLedger.BalanceUnion + "\n) events");
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Uuid, Value = userId });
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlDbType.Date, Value = asOf });
         var rows = new List<PortfolioCashBalance>();

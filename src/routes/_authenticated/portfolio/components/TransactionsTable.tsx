@@ -137,6 +137,11 @@ export function TransactionsTable({
                 <div className="min-w-0">
                   <div className="font-bold text-primary">
                     {position.ticker ?? t("portfolio.actionWithdrawal")}
+                    {position.kind === "money_market" && (
+                      <div className="text-xs font-normal text-muted-foreground">
+                        {position.name}
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">
@@ -344,6 +349,24 @@ export function TransactionsTable({
 
 function WithdrawalDetails({ row, className }: { row: ActivityRow; className?: string }) {
   const { t } = useTranslation();
+  if (row.kind === "money_market")
+    return (
+      <div className={className}>
+        {(row.action === "mmf_deposit" || row.action === "mmf_withdrawal") && (
+          <p className="text-xs text-muted-foreground">
+            {row.fund_cash_amount > 0
+              ? `${t("mmf.portfolioCash")}: ${fmtCurrency(row.fund_cash_amount, row.currency)}`
+              : t("mmf.external")}
+          </p>
+        )}
+        {row.fund_adjustment != null && (
+          <p className="text-xs text-muted-foreground">
+            {t("mmf.adjustment")}: {fmtCurrency(row.fund_adjustment, row.currency)}
+          </p>
+        )}
+        {row.notes && <p className="text-xs text-muted-foreground">{row.notes}</p>}
+      </div>
+    );
   if (row.kind !== "withdrawal" || (!row.fee_amount && !row.cash_adjustment)) return null;
 
   return (
@@ -439,11 +462,15 @@ export function ActionBadge({ action }: { action: ActivityRow["action"] }) {
   const { t } = useTranslation();
 
   const labels = {
-    buy: "actionBuy",
-    sell: "actionSell",
-    dividend: "actionDividend",
-    fee: "actionFee",
-    withdrawal: "actionWithdrawal",
+    buy: "portfolio.actionBuy",
+    sell: "portfolio.actionSell",
+    dividend: "portfolio.actionDividend",
+    fee: "portfolio.actionFee",
+    withdrawal: "portfolio.actionWithdrawal",
+    mmf_opening: "mmf.openingCheckpoint",
+    mmf_deposit: "mmf.action.Deposit",
+    mmf_withdrawal: "mmf.action.Withdrawal",
+    mmf_reconcile: "mmf.action.Reconcile",
   } as const;
 
   const tone =
@@ -457,7 +484,7 @@ export function ActionBadge({ action }: { action: ActivityRow["action"] }) {
     <span
       className={`inline-flex whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-medium ${tone}`}
     >
-      {t(`portfolio.${labels[action]}`)}
+      {t(labels[action])}
     </span>
   );
 }

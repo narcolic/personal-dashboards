@@ -4,6 +4,7 @@ using PortfolioTerminal.Subscriptions;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class SubscriptionDatabaseTests
 {
     [SubscriptionDatabaseFact]

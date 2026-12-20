@@ -1,5 +1,5 @@
 export type ContributionActivity = {
-  kind: "transaction" | "withdrawal";
+  kind: "transaction" | "withdrawal" | "money_market";
   action: string;
   transaction_date: string;
   portfolio_id: string | null;
@@ -9,6 +9,7 @@ export type ContributionActivity = {
   price?: number | null;
   fee_amount?: number;
   cash_used?: number;
+  fund_cash_amount?: number;
 };
 
 export type ContributionMonth = {
@@ -40,6 +41,8 @@ export function resolveContributionYear(requested: number | undefined, years: re
 }
 
 export function freshMoneyInvested(row: ContributionActivity) {
+  if (row.kind === "money_market" && row.action === "mmf_deposit")
+    return Math.max(0, Number(row.amount) - Number(row.fund_cash_amount ?? 0));
   if (row.kind !== "transaction" || row.action !== "buy") return 0;
   return Math.max(0, Number(row.shares ?? 0) * Number(row.price ?? 0) - Number(row.cash_used ?? 0));
 }
@@ -110,8 +113,10 @@ export function buildContributionModel(
     }
     const month = months[Number(row.transaction_date.slice(5, 7)) - 1];
     if (!month) continue;
-    const amount =
-      row.kind === "withdrawal"
+    const fundWithdrawal = row.kind === "money_market" && row.action === "mmf_withdrawal";
+    const amount = fundWithdrawal
+      ? Math.max(0, Number(row.amount) - Number(row.fund_cash_amount ?? 0))
+      : row.kind === "withdrawal"
         ? Number(row.amount) - Number(row.fee_amount ?? 0)
         : freshMoneyInvested(row);
     if (amount === 0) continue;
@@ -124,7 +129,7 @@ export function buildContributionModel(
       }
       continue;
     }
-    if (row.kind === "withdrawal") {
+    if (row.kind === "withdrawal" || fundWithdrawal) {
       month.withdrawals += converted;
     } else {
       month.total += converted;

@@ -36,7 +36,7 @@ export function PortfolioFees({
           <p className="mt-1 text-xs text-muted-foreground">{t("portfolio.feesSummary.scope")}</p>
         </div>
         <p className="text-2xl font-semibold tracking-tight tabular-nums">
-          {loading ? "�" : unavailable ? "�" : fmtCurrency(model.total, currency)}
+          {loading ? "…" : unavailable ? "—" : fmtCurrency(model.total, currency)}
         </p>
       </div>
       {unavailable && !loading ? (

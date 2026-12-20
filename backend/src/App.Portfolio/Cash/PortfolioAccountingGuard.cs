@@ -54,6 +54,8 @@ internal static class PortfolioAccountingGuard
                 and w.withdrawal_date <= $4
             ) event;
             """;
+        if (await MoneyMarketCashLedger.IsAvailableAsync(connection, transaction, cancellationToken).ConfigureAwait(false))
+            command.CommandText = command.CommandText.Replace(") event;", MoneyMarketCashLedger.AvailableUnion + "\n) event;");
         Add(command, NpgsqlDbType.Uuid, userId);
         Add(command, NpgsqlDbType.Uuid, portfolioId);
         Add(command, NpgsqlDbType.Text, currency.Trim().ToUpperInvariant());
@@ -111,7 +113,7 @@ internal static class PortfolioAccountingGuard
         }
     }
 
-    private static async Task ValidateCashAsync(
+    internal static async Task ValidateCashAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid userId,
@@ -154,6 +156,8 @@ internal static class PortfolioAccountingGuard
             order by event_date
             limit 1;
             """;
+        if (await MoneyMarketCashLedger.IsAvailableAsync(connection, transaction, cancellationToken).ConfigureAwait(false))
+            command.CommandText = command.CommandText.Replace(") events", MoneyMarketCashLedger.DailyUnion + "\n) events");
         Add(command, NpgsqlDbType.Uuid, userId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))

@@ -39,6 +39,12 @@ function AuthLayout() {
           active: pathname.startsWith("/portfolio/insights"),
         },
         {
+          to: "/portfolio/money-market",
+          label: t("mmf.title"),
+          short: t("mmf.title"),
+          active: pathname.startsWith("/portfolio/money-market"),
+        },
+        {
           to: "/portfolio/activity",
           label: t("header.activity"),
           short: t("header.activity"),

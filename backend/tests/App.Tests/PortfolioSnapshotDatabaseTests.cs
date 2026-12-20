@@ -7,6 +7,7 @@ using PortfolioTerminal.Portfolio.Cash;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class PortfolioSnapshotDatabaseTests
 {
     [ActivityDatabaseFact]

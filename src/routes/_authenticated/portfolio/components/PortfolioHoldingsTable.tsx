@@ -59,7 +59,11 @@ export function PortfolioHoldingsTable({
       const dir = sortDirection === "asc" ? 1 : -1;
       switch (sortKey) {
         case "ticker":
-          return a.ticker.localeCompare(b.ticker) * dir;
+          return (
+            (a.moneyMarket ? `${t("mmf.flexFund")} ${a.currency}` : a.ticker).localeCompare(
+              b.moneyMarket ? `${t("mmf.flexFund")} ${b.currency}` : b.ticker,
+            ) * dir
+          );
         case "name":
           return getRowName(a).localeCompare(getRowName(b)) * dir;
         case "shares":
@@ -88,7 +92,7 @@ export function PortfolioHoldingsTable({
       }
     });
     return out;
-  }, [convert, rows, sortDirection, sortKey]);
+  }, [convert, rows, sortDirection, sortKey, t]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -131,7 +135,7 @@ export function PortfolioHoldingsTable({
               const unrealizedValue = isHoldingsPage
                 ? fmtCurrency(Math.abs(row.unrealized), nativeCurrency)
                 : formatDisplayCurrency(Math.abs(convert(row.unrealized, nativeCurrency)));
-              const positive = row.unrealized >= 0;
+              const positive = (row.moneyMarket?.valuation.totalEarnings ?? row.unrealized) >= 0;
               return (
                 <button
                   key={row.id}
@@ -142,9 +146,12 @@ export function PortfolioHoldingsTable({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-bold text-primary">{row.ticker}</div>
+                      <div className="font-bold text-primary">
+                        {row.moneyMarket ? `${t("mmf.flexFund")} ${row.currency}` : row.ticker}
+                      </div>
                       <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                        {getRowName(row)} · {nativeCurrency}
+                        {getRowName(row)}
+                        {!row.moneyMarket ? ` / ${nativeCurrency}` : ""}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
@@ -152,15 +159,27 @@ export function PortfolioHoldingsTable({
                       <div
                         className={`mt-1 text-xs tabular-nums ${positive ? "text-bull" : "text-bear"}`}
                       >
-                        {positive ? "▲ +" : "▼ −"}
-                        {unrealizedValue} · {fmtPct(Math.abs(row.unrealizedPct))}
+                        {row.moneyMarket ? (
+                          `${t("mmf.earnings")}: ${isHoldingsPage ? fmtCurrency(row.moneyMarket.valuation.totalEarnings, nativeCurrency) : formatDisplayCurrency(convert(row.moneyMarket.valuation.totalEarnings, nativeCurrency))}`
+                        ) : (
+                          <>
+                            {positive ? "+" : "-"}
+                            {unrealizedValue} | {fmtPct(Math.abs(row.unrealizedPct))}
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2 text-xs text-muted-foreground">
                     <span>
-                      {fmt(row.shares, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}{" "}
-                      {t("portfolio.shares")}
+                      {row.moneyMarket ? (
+                        row.moneyMarket.plan
+                      ) : (
+                        <>
+                          {fmt(row.shares, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}{" "}
+                          {t("portfolio.shares")}
+                        </>
+                      )}
                     </span>
                     <span>
                       {row.tx_count} {t("portfolio.tx")}
@@ -287,12 +306,17 @@ export function PortfolioHoldingsTable({
                     }`}
                   >
                     <td className="px-3 py-3 text-left">
-                      <div className="font-bold text-primary">{row.ticker}</div>
+                      <div className="font-bold text-primary">
+                        {row.moneyMarket ? `${t("mmf.flexFund")} ${row.currency}` : row.ticker}
+                      </div>
                       {showNameColumn ? (
-                        <div className="text-xs text-muted-foreground">{nativeCurrency}</div>
+                        !row.moneyMarket && (
+                          <div className="text-xs text-muted-foreground">{nativeCurrency}</div>
+                        )
                       ) : (
                         <div className="max-w-[180px] truncate text-xs text-muted-foreground">
-                          {getRowName(row)} | {nativeCurrency}
+                          {getRowName(row)}
+                          {!row.moneyMarket ? ` | ${nativeCurrency}` : ""}
                         </div>
                       )}
                     </td>
@@ -304,24 +328,39 @@ export function PortfolioHoldingsTable({
                     {!isDashboardPreview ? (
                       <>
                         <TerminalTd>
-                          {fmt(row.shares, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
+                          {row.moneyMarket
+                            ? "—"
+                            : fmt(row.shares, {
+                                minimumFractionDigits: 0,
+                                maximumFractionDigits: 2,
+                              })}
                         </TerminalTd>
-                        <TerminalTd>{fmtCurrency(row.price, nativeCurrency)}</TerminalTd>
-                        <TerminalTd>{fmtCurrency(row.avg_cost, nativeCurrency)}</TerminalTd>
+                        <TerminalTd>
+                          {row.moneyMarket ? "—" : fmtCurrency(row.price, nativeCurrency)}
+                        </TerminalTd>
+                        <TerminalTd>
+                          {row.moneyMarket ? "—" : fmtCurrency(row.avg_cost, nativeCurrency)}
+                        </TerminalTd>
                       </>
                     ) : null}
                     {showDayChangeColumn ? (
-                      <TerminalTd tone={row.dayChangePct >= 0 ? "bull" : "bear"}>
-                        {fmtPct(row.dayChangePct)}
+                      <TerminalTd
+                        tone={row.moneyMarket ? undefined : row.dayChangePct >= 0 ? "bull" : "bear"}
+                      >
+                        {row.moneyMarket ? "—" : fmtPct(row.dayChangePct)}
                       </TerminalTd>
                     ) : null}
                     <TerminalTd>{marketValueLabel}</TerminalTd>
                     {!isDashboardPreview ? <TerminalTd>{row.tx_count}</TerminalTd> : null}
-                    <TerminalTd tone={row.unrealized >= 0 ? "bull" : "bear"}>
-                      {unrealizedLabel}
+                    <TerminalTd
+                      tone={row.moneyMarket ? undefined : row.unrealized >= 0 ? "bull" : "bear"}
+                    >
+                      {row.moneyMarket ? "—" : unrealizedLabel}
                     </TerminalTd>
-                    <TerminalTd tone={row.unrealizedPct >= 0 ? "bull" : "bear"}>
-                      {fmtPct(row.unrealizedPct)}
+                    <TerminalTd
+                      tone={row.moneyMarket ? undefined : row.unrealizedPct >= 0 ? "bull" : "bear"}
+                    >
+                      {row.moneyMarket ? "—" : fmtPct(row.unrealizedPct)}
                     </TerminalTd>
                   </tr>
                 );

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using PortfolioTerminal.Portfolio.MarketData;
+using PortfolioTerminal.Portfolio.MoneyMarket;
 using PortfolioTerminal.Portfolio.Snapshots;
 
 namespace PortfolioTerminal.Tests;
@@ -298,6 +299,90 @@ public sealed class PortfolioSnapshotJobTests
         Assert.Equal(1600m, total.TotalValueEur);
         Assert.Equal(600m, total.TotalPnlEur);
         Assert.Equal(0m, total.ExternalFlowEur);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MoneyMarketOnlySnapshotUsesBalanceCashAndSeparateEarnings(bool validFx)
+    {
+        var user = Guid.NewGuid(); var portfolio = Guid.NewGuid();
+        var date = new DateOnly(2026, 12, 20);
+        var v = new MoneyMarketValuation(date, 900m, 900m, 10m, 10m, 0m, date, false, 0, 0, 0, []);
+        var fund = new MoneyMarketPositionView(Guid.NewGuid(), portfolio, "Main", "GBP", "Personal",
+            MoneyMarketPlan.Metal, date.AddDays(-1), v, 4m, date, false, []);
+        var store = new RecordingStore([]);
+        var fx = validFx ? JsonSerializer.SerializeToElement(new { rates = new { USD = 1m, EUR = 0.8m, GBP = 0.5m } })
+            : JsonSerializer.SerializeToElement(new { rates = new { USD = 1m, EUR = 0.8m } });
+        var reader = new FixedMoneyMarketReader(new(user, fund, 100m, 0m));
+        var job = new PortfolioSnapshotJob(store, new FixedQuoteService(new QuoteLookupResult([], [])),
+            new FixedFxRateService(fx), new FixedTimeProvider(new DateTimeOffset(2026,12,20,12,0,0,TimeSpan.Zero)), reader);
+        var result = await job.RunAsync(new PortfolioSnapshotRunRequest(Force:true, Date:date));
+        Assert.Equal(date, reader.RequestedDate);
+        if (!validFx)
+        {
+            Assert.Equal("incomplete_money_market_fx", result.Reason);
+            Assert.Empty(store.Upserted);
+            return;
+        }
+        Assert.False(result.Skipped);
+        Assert.Equal(0,result.Symbols);
+        var total = Assert.Single(store.Upserted, r => r.Scope == "total");
+        Assert.Equal(5,total.AccountingVersion);
+        Assert.Equal(1820m,total.MarketValueUsd);
+        Assert.Equal(200m,total.CashBalanceUsd);
+        Assert.Equal(2020m,total.TotalValueUsd);
+        Assert.Equal(0m,total.UnrealizedUsd);
+        Assert.Equal(0m,total.RealizedUsd);
+        Assert.Equal(20m,total.TotalPnlUsd);
+        Assert.Equal(0m,total.ExternalFlowUsd);
+        Assert.Equal(20m,total.QuoteMetadata.GetProperty("moneyMarketEarningsUsd").GetDecimal());
+    }
+
+    [Fact]
+    public async Task DailySnapshotRefreshesRatesAndRevaluesBeforeSaving()
+    {
+        var date = new DateOnly(2026,12,20);
+        var user = Guid.NewGuid(); var portfolio = Guid.NewGuid();
+        var before = new MoneyMarketValuation(date,1000m,1000m,0m,0m,0m,date.AddDays(-1),false,0,0,1,[]);
+        var fund = new MoneyMarketPositionView(Guid.NewGuid(),portfolio,"Main","USD","Personal",MoneyMarketPlan.Metal,
+            date.AddDays(-1),before,null,null,true,[]);
+        var reader = new FixedMoneyMarketReader(new(user,fund,0m,0m));
+        var refresh = new FixedYieldRefresh(() => reader.Snapshot = new(user,fund with { Valuation = before with { PendingEarnings = 1m, MissingRateDays = 0 } },0m,0m));
+        var store = new RecordingStore([]);
+        var job = new PortfolioSnapshotJob(store,new FixedQuoteService(new QuoteLookupResult([],[])),
+            new FixedFxRateService(JsonSerializer.SerializeToElement(new { rates = new { USD = 1m, EUR = 0.8m } })),
+            new FixedTimeProvider(new DateTimeOffset(2026,12,20,22,0,0,TimeSpan.Zero)),reader,refresh);
+        var result = await job.RunAsync(new PortfolioSnapshotRunRequest());
+        Assert.False(result.Skipped);
+        Assert.Equal(1,refresh.Calls);
+        Assert.Equal(2,reader.Calls);
+        Assert.Equal(date,reader.RequestedDate);
+        Assert.Equal(1001m,Assert.Single(store.Upserted,r => r.Scope == "total").MarketValueUsd);
+    }
+
+    private sealed class FixedYieldRefresh(Action refresh) : IMoneyMarketYieldRefresh
+    {
+        public int Calls { get; private set; }
+        public Task<FidelityRefreshResult> RefreshAsync(CancellationToken ct)
+        {
+            Calls++;
+            refresh();
+            return Task.FromResult(new FidelityRefreshResult(1,[]));
+        }
+    }
+
+    private sealed class FixedMoneyMarketReader(MoneyMarketSnapshot snapshot) : IMoneyMarketSnapshotReader
+    {
+        public DateOnly RequestedDate { get; private set; }
+        public MoneyMarketSnapshot Snapshot { get; set; } = snapshot;
+        public int Calls { get; private set; }
+        public Task<IReadOnlyList<MoneyMarketSnapshot>> ReadSnapshotsAsync(DateOnly valuationDate, CancellationToken ct)
+        {
+            RequestedDate = valuationDate;
+            Calls++;
+            return Task.FromResult<IReadOnlyList<MoneyMarketSnapshot>>([Snapshot]);
+        }
     }
 
     private static SnapshotTransaction Transaction(

@@ -6,6 +6,8 @@ import { dashboards } from "@/components/shell/dashboards";
 import { useQuotes } from "@/routes/_authenticated/portfolio/hooks/useQuotes";
 import { fmtCurrency } from "@/lib/portfolio/formatters";
 import { portfolioFxQueryOptions, portfolioHoldingsQueryOptions } from "@/lib/portfolio/queries";
+import { listFunds, moneyMarketKey } from "@/lib/portfolio/moneyMarket/api";
+import { usePortfolioCash } from "@/routes/_authenticated/portfolio/hooks/usePortfolioCash";
 import { totalMarketValue } from "@/lib/portfolio/holdings/value";
 import { convertContribution } from "@/lib/portfolio/contributions/calculations";
 import { useHomeCurrency } from "@/lib/profile";
@@ -111,13 +113,25 @@ function PortfolioHubSummary() {
   const fxQ = useQuery(portfolioFxQueryOptions());
   const currency = homeCurrencyQ.data?.homeCurrency;
   const holdingsQ = useQuery(portfolioHoldingsQueryOptions());
+  const fundsQ = useQuery({
+    queryKey: moneyMarketKey,
+    queryFn: ({ signal }) => listFunds(signal),
+  });
+  const cashQ = usePortfolioCash();
   const { enrichedRows, quotesQ } = useQuotes(holdingsQ.data ?? EMPTY_HOLDINGS, {
     staleTime: 60_000,
     gcTime: 30 * 60_000,
     retry: 1,
   });
 
-  if (holdingsQ.isLoading || quotesQ.isLoading || homeCurrencyQ.isPending || fxQ.isPending) {
+  if (
+    holdingsQ.isLoading ||
+    quotesQ.isLoading ||
+    homeCurrencyQ.isPending ||
+    fxQ.isPending ||
+    fundsQ.isLoading ||
+    cashQ.isLoading
+  ) {
     return (
       <div className="mt-3 text-[10px] uppercase tracking-[0.2em] text-muted-foreground/80">
         {t("common.loading")}
@@ -125,7 +139,14 @@ function PortfolioHubSummary() {
     );
   }
 
-  if (holdingsQ.isError || quotesQ.isError || homeCurrencyQ.isError || !currency) {
+  if (
+    holdingsQ.isError ||
+    quotesQ.isError ||
+    homeCurrencyQ.isError ||
+    fundsQ.isError ||
+    cashQ.isError ||
+    !currency
+  ) {
     return (
       <div className="mt-3 text-[10px] uppercase tracking-[0.2em] text-muted-foreground/80">
         {t("common.noData")}
@@ -133,7 +154,15 @@ function PortfolioHubSummary() {
     );
   }
 
-  if (enrichedRows.length === 0) {
+  const fundRows = (fundsQ.data ?? []).map((f) => ({
+    marketValue: f.valuation.balance,
+    currency: f.currency,
+  }));
+  const cashRows = (cashQ.data ?? []).map((c) => ({
+    marketValue: c.availableAmount,
+    currency: c.currency,
+  }));
+  if (enrichedRows.length === 0 && fundRows.length === 0 && cashRows.length === 0) {
     return (
       <div className="mt-3 text-[10px] uppercase tracking-[0.2em] text-muted-foreground/80">
         {t("common.noData")}
@@ -142,7 +171,7 @@ function PortfolioHubSummary() {
   }
 
   const totalValue = totalMarketValue(
-    enrichedRows,
+    [...enrichedRows, ...fundRows, ...cashRows],
     currency,
     fxQ.isError ? {} : (fxQ.data?.rates ?? {}),
   );
@@ -153,6 +182,9 @@ function PortfolioHubSummary() {
       <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/80">value</div>
       <div className="truncate text-xl font-bold leading-tight text-foreground">
         {totalValue === null ? t("common.noData") : fmtCurrency(totalValue, currency)}
+        {fundsQ.data?.some((f) => f.valuation.isIncomplete) && (
+          <div className="text-xs font-normal text-amber-500">{t("mmf.incomplete")}</div>
+        )}
       </div>
     </div>
   );

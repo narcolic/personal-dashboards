@@ -76,7 +76,9 @@ export type HoldingRow = {
   security: SecurityMetadata;
 };
 
-export type Enriched = HoldingRow & {
+export type Enriched = Omit<HoldingRow, "security"> & {
+  security: SecurityMetadata | null;
+  moneyMarket?: import("@/lib/portfolio/moneyMarket/api").FundPosition;
   price: number;
   prevClose: number;
   dayChange: number;

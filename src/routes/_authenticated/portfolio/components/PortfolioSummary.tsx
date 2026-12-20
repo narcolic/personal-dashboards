@@ -15,7 +15,9 @@ type RealizedSummary = {
 type SummaryValues = {
   totalValue: number;
   availableCash: number;
+  flexEarnings?: number;
   dayChange: number;
+  dayChangeUnavailable?: boolean;
   dayPct: number;
   unrealized: number;
   unrealizedPct: number;
@@ -35,10 +37,17 @@ export function PortfolioSummary(values: SummaryValues) {
   const { t } = useTranslation();
   const zeroAmount = fmtCurrency(0, values.currency);
   const showCash = fmtCurrency(Math.abs(values.availableCash), values.currency) !== zeroAmount;
-  const desktopColumns = showCash ? "sm:grid-cols-3" : "sm:grid-cols-2";
+  const showFlex = values.flexEarnings !== undefined;
+  const desktopColumns = showFlex
+    ? showCash
+      ? "sm:grid-cols-2 2xl:grid-cols-4"
+      : "sm:grid-cols-3"
+    : showCash
+      ? "sm:grid-cols-3"
+      : "sm:grid-cols-2";
   return (
     <div className="portfolio-summary overflow-hidden rounded-[20px] border border-border/45 bg-card/70 bg-[radial-gradient(ellipse_at_top_left,var(--summary-glow),transparent_65%)] p-5 font-analytics shadow-[0_16px_48px_-36px_rgba(0,0,0,0.35)] [--summary-glow:color-mix(in_oklab,var(--color-primary)_5%,transparent)] sm:p-7 lg:flex lg:items-center lg:gap-10">
-      <div className="min-w-0 lg:w-[36%] lg:shrink-0">
+      <div className={`min-w-0 lg:shrink-0 ${showFlex ? "lg:w-[30%]" : "lg:w-[36%]"}`}>
         <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary" />
           {t("portfolio.summary.totalValue")}
@@ -46,17 +55,25 @@ export function PortfolioSummary(values: SummaryValues) {
         <div className="mt-2 break-words text-[36px] font-semibold leading-[1.15] tracking-[-0.045em] text-foreground tabular-nums [overflow-wrap:anywhere] sm:text-[44px]">
           {fmtCurrency(values.totalValue, values.currency)}
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm tabular-nums">
-          <span className={`text-base font-medium ${gainTone(values.dayChange)}`}>
-            {signedCurrency(values.dayChange, values.currency)}
-          </span>
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ${values.dayPct > 0 ? "bg-bull/10 text-bull" : values.dayPct < 0 ? "bg-bear/10 text-bear" : "bg-secondary/60 text-muted-foreground"}`}
-          >
-            {fmtPct(values.dayPct)}
-          </span>
-          <span className="text-xs text-muted-foreground">{t("portfolio.summary.dayChange")}</span>
-        </div>
+        {values.dayChangeUnavailable ? (
+          <p className="mt-4 text-xs text-muted-foreground" title={t("mmf.dailyUnavailable")}>
+            {t("mmf.dailyUnavailableShort")}
+          </p>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm tabular-nums">
+            <span className={`text-base font-medium ${gainTone(values.dayChange)}`}>
+              {signedCurrency(values.dayChange, values.currency)}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${values.dayPct > 0 ? "bg-bull/10 text-bull" : values.dayPct < 0 ? "bg-bear/10 text-bear" : "bg-secondary/60 text-muted-foreground"}`}
+            >
+              {fmtPct(values.dayPct)}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {t("portfolio.summary.dayChange")}
+            </span>
+          </div>
+        )}
       </div>
       <dl
         className={`mt-6 grid min-w-0 flex-1 grid-cols-2 gap-x-5 gap-y-5 border-t border-border/50 pt-5 ${desktopColumns} sm:grid-rows-[auto_auto_auto] sm:gap-y-2 lg:mt-0 lg:gap-x-7 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0`}
@@ -97,6 +114,21 @@ export function PortfolioSummary(values: SummaryValues) {
             {signedCurrency(values.realized.total, values.currency)}
           </dd>
         </div>
+        {values.flexEarnings !== undefined && (
+          <div className="min-w-0 sm:row-span-3 sm:grid sm:grid-rows-subgrid">
+            <dt
+              className="text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]"
+              title={t("mmf.separateEarnings")}
+            >
+              {t("mmf.flexEarnings")}
+            </dt>
+            <dd
+              className={`mt-3 break-words text-[22px] font-medium leading-tight tracking-tight tabular-nums [overflow-wrap:anywhere] sm:mt-0 sm:text-[26px] ${values.flexEarnings === 0 ? "text-foreground" : gainTone(values.flexEarnings)}`}
+            >
+              {signedCurrency(values.flexEarnings, values.currency)}
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );

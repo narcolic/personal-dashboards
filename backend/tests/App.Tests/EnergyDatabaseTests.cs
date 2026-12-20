@@ -4,6 +4,7 @@ using PortfolioTerminal.Energy;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class EnergyDatabaseTests
 {
     [EnergyDatabaseFact]

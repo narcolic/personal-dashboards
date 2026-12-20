@@ -29,15 +29,35 @@ export type ActivityWithdrawal = {
   shares: null;
   price: null;
 };
-export type ActivityRow = ActivityTransaction | ActivityWithdrawal;
+export type FundActivityAction = "mmf_opening" | "mmf_deposit" | "mmf_withdrawal" | "mmf_reconcile";
+export type ActivityFund = {
+  kind: "money_market";
+  id: string;
+  action: FundActivityAction;
+  transaction_date: string;
+  portfolio_id: string | null;
+  currency: string;
+  amount: number;
+  fee_amount: 0;
+  fund_position_id: string;
+  fund_cash_amount: number;
+  fund_adjustment: number | null;
+  notes: string | null;
+  ticker: string;
+  name: string;
+  asset_type: "money_market";
+  shares: null;
+  price: null;
+};
+export type ActivityRow = ActivityTransaction | ActivityWithdrawal | ActivityFund;
 export type ActivityListOptions = TransactionListOptions & {
   sort?: ActivitySortKey;
   direction?: "asc" | "desc";
 };
 type ApiRow = {
-  kind: "transaction" | "withdrawal";
+  kind: "transaction" | "withdrawal" | "money_market";
   id: string;
-  action: TransactionRow["action"] | "withdrawal";
+  action: TransactionRow["action"] | "withdrawal" | FundActivityAction;
   transaction_currency: string;
   transaction_date: string;
   portfolio_id: string | null;
@@ -49,6 +69,10 @@ type ApiRow = {
   cash_used: number;
   fee_amount: number;
   cash_adjustment?: number;
+  fundPositionId?: string | null;
+  fundLabel?: string | null;
+  fundCashAmount?: number;
+  fundAdjustment?: number | null;
   settles_to_cash: boolean;
 };
 
@@ -91,12 +115,36 @@ export async function listActivity(
           shares: null,
           price: null,
         };
-      if (!row.security || row.action === "withdrawal" || row.shares == null || row.price == null)
+      if (row.kind === "money_market") {
+        if (!row.fundPositionId || !row.action.startsWith("mmf_"))
+          throw new Error(`Invalid fund activity ${row.id}`);
+        return {
+          ...common,
+          kind: "money_market",
+          action: row.action as FundActivityAction,
+          fee_amount: 0,
+          fund_position_id: row.fundPositionId,
+          fund_cash_amount: Number(row.fundCashAmount ?? 0),
+          fund_adjustment: row.fundAdjustment ?? null,
+          ticker: `MMF ${row.transaction_currency}`,
+          name: `Revolut ${row.fundLabel ?? ""}`,
+          asset_type: "money_market",
+          shares: null,
+          price: null,
+        };
+      }
+      if (
+        !row.security ||
+        row.action === "withdrawal" ||
+        row.action.startsWith("mmf_") ||
+        row.shares == null ||
+        row.price == null
+      )
         throw new Error(`Canonical transaction data is missing for activity ${row.id}.`);
       return {
         ...common,
         kind: "transaction",
-        action: row.action,
+        action: row.action as TransactionRow["action"],
         shares: Number(row.shares),
         price: Number(row.price),
         ticker: row.security.symbol,

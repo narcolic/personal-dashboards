@@ -6,6 +6,7 @@ using PortfolioTerminal.Portfolio.Transactions;
 
 namespace PortfolioTerminal.Tests;
 
+[Collection("PostgreSQL integration tests")]
 public sealed class ActivityDatabaseTests
 {
     private static readonly string[] ExpectedKinds = ["transaction", "withdrawal", "transaction", "transaction"];

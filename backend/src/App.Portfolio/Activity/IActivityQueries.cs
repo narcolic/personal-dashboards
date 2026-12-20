@@ -31,4 +31,8 @@ public sealed record ActivityListItem(
     [property: JsonPropertyName("fee_amount")] decimal FeeAmount = 0m,
     [property: JsonPropertyName("settles_to_cash")] bool SettlesToCash = false,
     SecurityMetadataView? Security = null,
-    [property: JsonPropertyName("cash_adjustment")] decimal CashAdjustment = 0m);
+    [property: JsonPropertyName("cash_adjustment")] decimal CashAdjustment = 0m,
+    Guid? FundPositionId = null,
+    string? FundLabel = null,
+    decimal FundCashAmount = 0m,
+    decimal? FundAdjustment = null);

@@ -26,7 +26,10 @@ public sealed record PortfolioAnalysisPosition(
     decimal DayChange,
     decimal WeightPct,
     IReadOnlyList<string> PortfolioRefs,
-    SecurityMetadataView? Security = null);
+    SecurityMetadataView? Security = null,
+    MoneyMarketAnalysis? MoneyMarket = null);
+
+public sealed record MoneyMarketAnalysis(decimal LifetimeEarnings, decimal PendingEarnings, bool IsEstimated, bool IsIncomplete);
 
 public sealed record PortfolioAnalysisTotals(
     decimal MarketValue,
@@ -35,7 +38,9 @@ public sealed record PortfolioAnalysisTotals(
     decimal UnrealizedReturnPct,
     decimal DayChange,
     decimal DayChangePct,
-    int HoldingCount);
+    int HoldingCount,
+    decimal MoneyMarketValue = 0m,
+    decimal MoneyMarketEarnings = 0m);
 
 public sealed record PortfolioRankedPosition(
     string Ticker,

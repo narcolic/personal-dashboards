@@ -58,8 +58,18 @@ export function PortfolioInsights({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const snapshotsQ = usePortfolioSnapshots();
-  const { rows, convertTo, holdingsQ, quotesQ, display, selected, portfolioMap } =
-    usePortfolioHoldingsView();
+  const {
+    rows,
+    convertTo,
+    holdingsQ,
+    quotesQ,
+    fundsQ,
+    mmfFxIncompleteFor,
+    mmfFxLoading,
+    display,
+    selected,
+    portfolioMap,
+  } = usePortfolioHoldingsView();
   const currency: SnapshotCurrency = display === "USD" ? "USD" : "EUR";
   const scopeKey =
     selected === "__all__"
@@ -79,7 +89,9 @@ export function PortfolioInsights({
     [convertTo, currency, rows],
   );
   const movers = useMemo(() => {
-    const sorted = rows.slice().sort((left, right) => right.unrealized - left.unrealized);
+    const sorted = rows
+      .filter((row) => !row.moneyMarket)
+      .sort((left, right) => right.unrealized - left.unrealized);
     const gainers = sorted.filter((row) => row.unrealized >= 0);
     const losers = sorted.filter((row) => row.unrealized < 0).reverse();
     const total = (items: RowWithNative[]) =>
@@ -111,6 +123,13 @@ export function PortfolioInsights({
       ? (value: number) => `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}%`
       : formatMoney;
   const baseline = metric === "totalValue" ? model.points[0]?.totalValue : 0;
+
+  if (fundsQ.isError || (!mmfFxLoading && mmfFxIncompleteFor(currency)))
+    return (
+      <p role="alert" className="text-destructive">
+        {t("mmf.incompletePortfolio")}
+      </p>
+    );
 
   return (
     <div className="space-y-6">
@@ -229,7 +248,7 @@ export function PortfolioInsights({
               })}
               title={t("portfolio.analytics.topAllocations")}
               emptyLabel={t("portfolio.analytics.noAllocation")}
-              loading={holdingsQ.isLoading || quotesQ.isLoading}
+              loading={holdingsQ.isLoading || quotesQ.isLoading || fundsQ.isLoading || mmfFxLoading}
               loadingLabel={t("common.loading")}
             />
             <div
@@ -393,7 +412,10 @@ function buildAnalyticsModel(
       totalValue,
       costBasis: snapshotMetric(row, currency, "cost"),
       unrealized: snapshotMetric(row, currency, "unrealized"),
-      dailyEarnings: totalValue - previousValue,
+      dailyEarnings:
+        index > 0 && row.accounting_version === scopedRows[index - 1].accounting_version
+          ? totalValue - previousValue
+          : 0,
       performance: 0,
       profitLoss: 0,
       totalPnl: snapshotMetric(row, currency, "totalPnl"),
@@ -449,7 +471,10 @@ function buildTopAllocations(
   const valuesByTicker = new Map<string, number>();
   for (const row of rows) {
     const value = convertTo(row.marketValue, row._nativeCurrency, currency);
-    valuesByTicker.set(row.ticker, (valuesByTicker.get(row.ticker) ?? 0) + value);
+    valuesByTicker.set(
+      row.moneyMarket ? `MMF ${row.currency}` : row.ticker,
+      (valuesByTicker.get(row.moneyMarket ? `MMF ${row.currency}` : row.ticker) ?? 0) + value,
+    );
   }
   const positions = Array.from(valuesByTicker, ([name, value]) => ({ name, value })).sort(
     (left, right) => right.value - left.value,

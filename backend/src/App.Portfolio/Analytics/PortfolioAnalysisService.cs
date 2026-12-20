@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using PortfolioTerminal.Portfolio.MoneyMarket;
 using PortfolioTerminal.Portfolio.Holdings;
 using PortfolioTerminal.Portfolio.MarketData;
 using PortfolioTerminal.Portfolio.Portfolios;
@@ -14,7 +15,8 @@ public sealed class PortfolioAnalysisService(
     IQuoteService quoteService,
     IFxRateService fxRateService,
     TimeProvider timeProvider,
-    int maxHoldings = PortfolioAnalysisService.DefaultMaxHoldings) : IPortfolioAnalysisService
+    int maxHoldings = PortfolioAnalysisService.DefaultMaxHoldings,
+    MoneyMarketStore? moneyMarket = null) : IPortfolioAnalysisService
 {
     public const int DefaultMaxHoldings = 100;
     private readonly ConcurrentDictionary<string, Task<JsonElement>> _fxPayloads =
@@ -33,6 +35,7 @@ public sealed class PortfolioAnalysisService(
         var positions = Consolidate(state.Rows);
         var totals = CalculateTotals(positions);
         var ranked = positions.Select(ToRanked).ToArray();
+        var securityRanked = positions.Where(p => p.MoneyMarket is null).Select(ToRanked).ToArray();
 
         return new(
             state.AsOf,
@@ -40,8 +43,8 @@ public sealed class PortfolioAnalysisService(
             state.Currency,
             totals,
             [.. ranked.OrderByDescending(item => item.Value).Take(top)],
-            [.. ranked.OrderByDescending(item => item.UnrealizedPnl).Take(top)],
-            [.. ranked.OrderBy(item => item.UnrealizedPnl).Take(top)],
+            [.. securityRanked.OrderByDescending(item => item.UnrealizedPnl).Take(top)],
+            [.. securityRanked.OrderBy(item => item.UnrealizedPnl).Take(top)],
             CurrentSemanticsWarnings());
     }
 
@@ -347,6 +350,21 @@ public sealed class PortfolioAnalysisService(
                 security));
         }
 
+        if (moneyMarket is not null && !scope.IsUnassigned)
+        {
+            var funds = await moneyMarket.ListAsync(userId, cancellationToken).ConfigureAwait(false);
+            foreach (var fund in funds.Where(f => scope.IsAll || f.PortfolioId == scope.PortfolioId))
+            {
+                var v = fund.Valuation;
+                var value = await ConvertAsync(v.Balance, fund.Currency, currency, cancellationToken).ConfigureAwait(false);
+                var earnings = await ConvertAsync(v.TotalEarnings, fund.Currency, currency, cancellationToken).ConfigureAwait(false);
+                var pending = await ConvertAsync(v.PendingEarnings, fund.Currency, currency, cancellationToken).ConfigureAwait(false);
+                rows.Add(new($"MMF:{fund.Id}", $"Revolut {fund.Currency} — {fund.AccountLabel}", "money_market", 0m,
+                    fund.Currency, 0m, value, value, 0m, $"portfolio:{fund.PortfolioId}", fund.PortfolioName, null,
+                    new(earnings, pending, fund.EstimatedRate || v.EstimatedRateDays > 0, v.IsIncomplete)));
+            }
+        }
+
         return new(timeProvider.GetUtcNow(), scope, currency, rows, quotes);
     }
 
@@ -404,7 +422,7 @@ public sealed class PortfolioAnalysisService(
                 Round(dayChange),
                 Percent(value, total),
                 [.. items.Select(item => item.PortfolioRef).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)],
-                last.Security);
+                last.Security, last.MoneyMarket);
         }).OrderByDescending(position => position.CurrentValue)];
     }
 
@@ -417,10 +435,12 @@ public sealed class PortfolioAnalysisService(
             Round(value),
             Round(cost),
             Round(value - cost),
-            Percent(value - cost, cost),
+            Percent(value - cost, positions.Where(p => p.MoneyMarket is null).Sum(p => p.CostBasis)),
             Round(dayChange),
             Percent(dayChange, value - dayChange),
-            positions.Length);
+            positions.Length,
+            Round(positions.Where(p => p.MoneyMarket is not null).Sum(p => p.CurrentValue)),
+            Round(positions.Sum(p => p.MoneyMarket?.LifetimeEarnings ?? 0m)));
     }
 
     private static IReadOnlyList<PortfolioAllocationItem> BuildAllocation(
@@ -433,7 +453,7 @@ public sealed class PortfolioAnalysisService(
             {
                 "assettype" or "securitytype" =>
                     string.IsNullOrWhiteSpace(row.Security?.SecurityType)
-                        ? "Unknown" : row.Security.SecurityType,
+                        ? (row.MoneyMarket is not null ? "money_market" : "Unknown") : row.Security.SecurityType,
                 "currency" => row.QuoteCurrency,
                 "portfolio" => row.PortfolioName,
                 "country" => row.Security?.CountryName ?? "Unknown",
@@ -500,7 +520,8 @@ public sealed class PortfolioAnalysisService(
         {
             throw new PortfolioAnalysisException("invalid_range", $"At most {maximum} tickers may be requested.");
         }
-        return [.. tickers.Select(NormalizeTicker)];
+        return new(tickers.Select(ticker => ticker.StartsWith("MMF:", StringComparison.OrdinalIgnoreCase) && Guid.TryParse(ticker[4..], out var id)
+            ? $"MMF:{id}" : NormalizeTicker(ticker)), StringComparer.OrdinalIgnoreCase);
     }
 
     private static string NormalizeTicker(string ticker)
@@ -541,9 +562,11 @@ public sealed class PortfolioAnalysisService(
     private static decimal Round(decimal value, int digits = 2) =>
         decimal.Round(value, digits, MidpointRounding.AwayFromZero);
 
-    private static PortfolioAnalysisWarning[] CurrentSemanticsWarnings() =>
+    private PortfolioAnalysisWarning[] CurrentSemanticsWarnings() =>
     [
-        new("securities_only_live_summary", "Live analysis uses sell-aware moving-average cost basis, but excludes retained sale cash and realized P&L; use the application dashboard and accounting-version-2 snapshots for total portfolio accounting."),
+        new("securities_only_live_summary", "Live analysis uses sell-aware moving-average cost basis but excludes retained sale cash and realized P&L."),
+        .. (moneyMarket is null ? Array.Empty<PortfolioAnalysisWarning>() : new PortfolioAnalysisWarning[] {
+            new("money_market_semantics", "Money market balances include accrued income. Lifetime earnings are separate from securities unrealized P&L; fund cost basis is a carrying value, quantity and unit price are not applicable, and daily change is not estimated here.") }),
     ];
 
     private sealed record LiveState(
@@ -565,5 +588,6 @@ public sealed class PortfolioAnalysisService(
         decimal DayChange,
         string PortfolioRef,
         string PortfolioName = "Unassigned",
-        SecurityMetadata.SecurityMetadataView? Security = null);
+        SecurityMetadata.SecurityMetadataView? Security = null,
+        MoneyMarketAnalysis? MoneyMarket = null);
 }

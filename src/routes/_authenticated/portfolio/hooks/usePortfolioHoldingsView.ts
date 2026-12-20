@@ -1,3 +1,4 @@
+import { listFunds, moneyMarketKey } from "@/lib/portfolio/moneyMarket/api";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,10 @@ export function usePortfolioHoldingsView() {
   const { txQ, portfoliosQ, transactions } = usePortfolioData();
   const holdingsQ = useQuery(portfolioHoldingsQueryOptions());
   const cashQ = usePortfolioCash();
+  const fundsQ = useQuery({
+    queryKey: moneyMarketKey,
+    queryFn: ({ signal }) => listFunds(signal),
+  });
   const positions = holdingsQ.data ?? EMPTY_HOLDINGS;
   const { quotesQ, enrichedRows } = useQuotes(positions, {
     staleTime: 60_000,
@@ -31,6 +36,11 @@ export function usePortfolioHoldingsView() {
       const currency = (position.currency || "").toUpperCase();
       if (currency) currencies.add(currency);
     }
+    for (const row of enrichedRows) {
+      const native = row.quote?.currency?.toUpperCase();
+      if (native) currencies.add(native);
+    }
+    for (const fund of fundsQ.data ?? []) currencies.add(fund.currency);
     for (const balance of cashQ.data ?? []) {
       const currency = balance.currency.toUpperCase();
       if (currency) currencies.add(currency);
@@ -39,7 +49,7 @@ export function usePortfolioHoldingsView() {
       if (transaction.action === "sell") currencies.add(transaction.currency.toUpperCase());
     }
     return currencies.size ? [...currencies].sort() : ["USD"];
-  }, [cashQ.data, positions, transactions]);
+  }, [cashQ.data, enrichedRows, fundsQ.data, positions, transactions]);
 
   const fxWanted = useMemo(
     () => Array.from(new Set(["USD", "EUR", ...transactionCurrencies])).sort(),
@@ -66,12 +76,12 @@ export function usePortfolioHoldingsView() {
         const data = await apiFetch<{ rates?: Record<string, number> }>(
           "/api/portfolio/fx-rates?from=USD",
         );
-        if (data.rates) return { rates: toUsdPerUnit(data.rates) };
+        if (data.rates) return { rates: toUsdPerUnit(data.rates), fallback: false };
       } catch (error) {
         void error;
       }
 
-      return { rates: { USD: 1, EUR: 1 } };
+      return { rates: { USD: 1, EUR: 1 }, fallback: true };
     },
     staleTime: 10 * 60_000,
     gcTime: 24 * 60 * 60_000,
@@ -80,12 +90,42 @@ export function usePortfolioHoldingsView() {
   const rates = useMemo<Record<string, number>>(() => fxQ.data?.rates ?? { USD: 1 }, [fxQ.data]);
 
   const allRows = useMemo<RowWithNative[]>(
-    () =>
-      enrichedRows.map((row) => ({
+    () => [
+      ...enrichedRows.map((row) => ({
         ...row,
         _nativeCurrency: (row.quote?.currency ?? row.currency ?? "USD").toUpperCase(),
       })),
-    [enrichedRows],
+      ...(fundsQ.data ?? []).map(
+        (fund): RowWithNative => ({
+          id: fund.id,
+          ticker: `MMF:${fund.id}`,
+          name: `Revolut ${fund.plan}${fund.accountLabel !== "Personal" ? ` | ${fund.accountLabel}` : ""}`,
+          asset_type: "money_market",
+          market: null,
+          currency: fund.currency,
+          _nativeCurrency: fund.currency,
+          shares: 0,
+          avg_cost: 0,
+          notes: null,
+          portfolio_id: fund.portfolioId,
+          tx_count: fund.events.length,
+          first_date: fund.openingDate,
+          last_date: fund.events.at(-1)?.date ?? fund.openingDate,
+          security_listing_id: "",
+          security: null,
+          moneyMarket: fund,
+          price: 0,
+          prevClose: 0,
+          dayChange: 0,
+          dayChangePct: 0,
+          marketValue: fund.valuation.balance,
+          costBasis: fund.valuation.balance,
+          unrealized: 0,
+          unrealizedPct: 0,
+        }),
+      ),
+    ],
+    [enrichedRows, fundsQ.data],
   );
 
   const {
@@ -140,11 +180,33 @@ export function usePortfolioHoldingsView() {
     [allId, allRows, cashQ.data, portfolioMap, t, unassignedId],
   );
 
+  const scoped = (portfolioId: string | null) =>
+    selected === allId || (portfolioId ?? unassignedId) === selected;
+  const requiredCurrencies = [
+    ...rows.map((row) => row._nativeCurrency),
+    ...(cashQ.data ?? []).filter((row) => scoped(row.portfolioId)).map((row) => row.currency),
+    ...transactions
+      .filter((row) => scoped(row.portfolio_id) && row.action === "sell")
+      .map((row) => row.currency),
+  ];
+  const hasMoneyMarket = rows.some((row) => row.moneyMarket);
+  const mmfFxIncompleteFor = (target: string) =>
+    hasMoneyMarket &&
+    requiredCurrencies.some((raw) => {
+      const source = raw.toUpperCase();
+      const to = target.toUpperCase();
+      return source !== to && (fxQ.data?.fallback || !rates[source] || !rates[to]);
+    });
+
   return {
     txQ,
     holdingsQ,
     quotesQ,
     cashQ,
+    fundsQ,
+    mmfFxIncomplete: mmfFxIncompleteFor(display),
+    mmfFxIncompleteFor,
+    mmfFxLoading: hasMoneyMarket && fxQ.isLoading,
     transactions,
     portfolios: portfoliosQ.data ?? [],
     allRows,

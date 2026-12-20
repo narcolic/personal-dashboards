@@ -6,6 +6,7 @@ type TitleRule = {
 };
 
 const TITLE_RULES: TitleRule[] = [
+  { matches: (path) => path === "/portfolio/money-market", translationKey: "mmf.title" },
   { matches: (path) => path === "/energy", translationKey: "dashboards.energyTitle" },
   { matches: (path) => path === "/travel", translationKey: "travel.title" },
   { matches: (path) => path === "/login", translationKey: "pageTitles.login" },
